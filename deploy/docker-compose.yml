@@ -1,0 +1,47 @@
+# Livros — Improbabilis Labs. Rodar a partir desta pasta:  docker compose up -d --build
+name: livros
+services:
+  livros:
+    build: .
+    container_name: livros
+    restart: unless-stopped
+    volumes:
+      - ..:/app
+      - ${LIVROS_DATA:-/opt/livros/data}:/data
+    environment:
+      - NODE_ENV=production
+      - TZ=America/Sao_Paulo
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    networks: [web]
+
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      # presas ao IP público: não conflitam com o Tailscale, que usa a 443 só na rede privada dele
+      - "${PUBLIC_IP:-0.0.0.0}:80:80"
+      - "${PUBLIC_IP:-0.0.0.0}:443:443"
+      - "${PUBLIC_IP:-0.0.0.0}:443:443/udp"
+    environment:
+      - ACME_EMAIL=${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../site:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [livros]
+    networks: [web]
+
+networks:
+  web:
+volumes:
+  caddy_data:
+  caddy_config:

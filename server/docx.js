@@ -1,0 +1,231 @@
+// Importador .docx -> livro (partes, capítulos em HTML) preservando tabelas, cores de célula,
+// cor/negrito/itálico do texto, alinhamento, listas, links e imagens.
+// Feito para rodar no navegador (JSZip + DOMParser) e, para testes, no Node (@xmldom/xmldom).
+import JSZip from 'jszip';
+import { DOMParser as XDOMParser } from '@xmldom/xmldom';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+
+const Parser = typeof DOMParser !== 'undefined' ? DOMParser : XDOMParser;
+const parse = (s) => new Parser().parseFromString(s, 'text/xml');
+const kids = (el, name) => { const o = []; if (!el) return o; for (let n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && n.namespaceURI === W && (!name || n.localName === name)) o.push(n); return o; };
+const kid = (el, name) => kids(el, name)[0] || null;
+const wv = (el, attr = 'val') => (el ? el.getAttributeNS(W, attr) || el.getAttribute('w:' + attr) : null);
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const onOff = (el) => el && wv(el) !== 'false' && wv(el) !== '0' && wv(el) !== 'none';
+const hex = (v) => (v && v !== 'auto' && /^[0-9A-Fa-f]{6}$/.test(v) ? '#' + v.toUpperCase() : null);
+
+export async function importDocx(buf, { imageHandler } = {}) {
+  // imageHandler(bytes, path, ext) -> url
+  const zip = await JSZip.loadAsync(buf);
+  const read = async (p) => { const f = zip.file(p); return f ? parse(await f.async('string')) : null; };
+  const doc = await read('word/document.xml');
+  const stylesDoc = await read('word/styles.xml');
+  const numDoc = await read('word/numbering.xml');
+  const relsDoc = await read('word/_rels/document.xml.rels');
+
+  // --- relações (links e imagens)
+  const rels = {};
+  if (relsDoc) for (const r of Array.from(relsDoc.getElementsByTagName('Relationship'))) rels[r.getAttribute('Id')] = { target: r.getAttribute('Target'), mode: r.getAttribute('TargetMode') };
+
+  // --- estilos: nível de título e tamanho/cor padrão
+  const styles = {};
+  if (stylesDoc) for (const s of Array.from(stylesDoc.getElementsByTagNameNS(W, 'style'))) {
+    const id = wv(s, 'styleId'); const name = (wv(kid(s, 'name')) || '').toLowerCase();
+    const pPr = kid(s, 'pPr'); const outl = wv(kid(pPr, 'outlineLvl'));
+    let level = null; const m = name.match(/^heading (\d)$/); if (m) level = +m[1]; else if (outl != null && name.startsWith('heading')) level = +outl + 1;
+    styles[id] = { name, level, basedOn: wv(kid(s, 'basedOn')), toc: /^toc \d/.test(name) };
+  }
+
+  // --- numeração (listas)
+  const abstract = {}, nums = {};
+  if (numDoc) {
+    for (const an of Array.from(numDoc.getElementsByTagNameNS(W, 'abstractNum'))) {
+      const lv = {}; for (const l of kids(an, 'lvl')) lv[wv(l, 'ilvl')] = wv(kid(l, 'numFmt')) || 'bullet';
+      abstract[wv(an, 'abstractNumId')] = lv;
+    }
+    for (const n of Array.from(numDoc.getElementsByTagNameNS(W, 'num'))) nums[wv(n, 'numId')] = abstract[wv(kid(n, 'abstractNumId'))] || {};
+  }
+
+  const stats = { paragraphs: 0, tables: 0, shadedCells: 0, coloredRuns: 0, images: 0, links: 0, lists: 0, mergedCells: 0, skippedToc: 0, unsupported: {} };
+  const note = (k) => { stats.unsupported[k] = (stats.unsupported[k] || 0) + 1; };
+
+  // ---------- runs
+  async function runsHtml(p) {
+    let out = '';
+    for (let n = p.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType !== 1) continue;
+      const ln = n.localName;
+      if (n.namespaceURI === W && ln === 'r') out += await runHtml(n);
+      else if (n.namespaceURI === W && ln === 'hyperlink') {
+        const rid = n.getAttributeNS(R, 'id') || n.getAttribute('r:id'); const inner = await runsHtml(n);
+        if (rid && rels[rid]) { stats.links++; out += `<a href="${esc(rels[rid].target)}">${inner}</a>`; } else out += inner; // âncoras internas (sumário) viram texto
+      } else if (n.namespaceURI === W && (ln === 'ins' || ln === 'smartTag' || ln === 'fldSimple' || ln === 'sdt' || ln === 'sdtContent')) out += await runsHtml(n);
+      else if (ln === 'AlternateContent') note('formas/caixas de texto');
+    }
+    return out;
+  }
+  async function runHtml(r) {
+    const rPr = kid(r, 'rPr');
+    if (rPr && onOff(kid(rPr, 'vanish'))) return '';
+    let text = '';
+    for (const c of kids(r)) {
+      const ln = c.localName;
+      if (ln === 't') text += esc(c.textContent);
+      else if (ln === 'tab') text += '&emsp;';
+      else if (ln === 'br') text += wv(c, 'type') === 'page' ? '' : '<br>';
+      else if (ln === 'drawing') text += await drawingHtml(c);
+      else if (ln === 'sym') { note('símbolos de fonte (Wingdings etc.)'); }
+      else if (ln === 'instrText' || ln === 'fldChar') {}
+      else if (ln === 'pict' || ln === 'object') note('objetos antigos (VML/OLE)');
+      else if (ln === 'footnoteReference') note('notas de rodapé');
+    }
+    if (!text) return '';
+    if (!rPr) return text;
+    const css = [];
+    const color = hex(wv(kid(rPr, 'color'))); if (color && color !== '#000000') { css.push('color:' + color); stats.coloredRuns++; }
+    const sz = wv(kid(rPr, 'sz')); if (sz && +sz !== 21) css.push('font-size:' + (+sz / 2) + 'pt');
+    const shd = hex(wv(kid(rPr, 'shd'), 'fill')); if (shd) css.push('background:' + shd);
+    const hl = wv(kid(rPr, 'highlight')); if (hl && hl !== 'none') css.push('background:' + hl);
+    if (onOff(kid(rPr, 'caps'))) css.push('text-transform:uppercase');
+    if (onOff(kid(rPr, 'smallCaps'))) css.push('font-variant:small-caps');
+    let h = css.length ? `<span style="${css.join(';')}">${text}</span>` : text;
+    if (onOff(kid(rPr, 'b'))) h = `<strong>${h}</strong>`;
+    if (onOff(kid(rPr, 'i'))) h = `<em>${h}</em>`;
+    const u = kid(rPr, 'u'); if (u && wv(u) !== 'none') h = `<u>${h}</u>`;
+    if (onOff(kid(rPr, 'strike'))) h = `<s>${h}</s>`;
+    const va = wv(kid(rPr, 'vertAlign')); if (va === 'superscript') h = `<sup>${h}</sup>`; else if (va === 'subscript') h = `<sub>${h}</sub>`;
+    return h;
+  }
+  async function drawingHtml(d) {
+    const blip = d.getElementsByTagNameNS(A, 'blip')[0]; if (!blip) { note('desenhos sem imagem'); return ''; }
+    const rid = blip.getAttributeNS(R, 'embed') || blip.getAttribute('r:embed'); const rel = rels[rid]; if (!rel) return '';
+    const path = 'word/' + rel.target.replace(/^\/?word\//, '').replace(/^\.\//, '');
+    const f = zip.file(path); if (!f) return '';
+    const ext = (path.split('.').pop() || '').toLowerCase();
+    if (ext === 'emf' || ext === 'wmf') note('imagens EMF/WMF (precisam conversão)');
+    const extent = d.getElementsByTagNameNS(WP, 'extent')[0];
+    const wpx = extent ? Math.round(+extent.getAttribute('cx') / 9525) : null;
+    stats.images++;
+    const bytes = await f.async('uint8array');
+    const src = imageHandler ? await imageHandler(bytes, path, ext) : `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${Buffer.from(bytes).toString('base64')}`;
+    return `<img src="${src}" alt=""${wpx ? ` style="max-width:100%;width:${wpx}px"` : ''}>`;
+  }
+
+  // ---------- parágrafos
+  function pInfo(p) {
+    const pPr = kid(p, 'pPr'); const sid = wv(kid(pPr, 'pStyle')) || 'Normal';
+    let st = styles[sid], level = st && st.level; let s2 = st;
+    while (!level && s2 && s2.basedOn) { s2 = styles[s2.basedOn]; level = s2 && s2.level; }
+    const numPr = kid(pPr, 'numPr');
+    const list = numPr ? { numId: wv(kid(numPr, 'numId')), ilvl: +(wv(kid(numPr, 'ilvl')) || 0) } : null;
+    if (list && list.numId === '0') list.numId = null;
+    return { pPr, sid, level: level || null, toc: !!(st && st.toc), list: list && list.numId ? list : null };
+  }
+  async function paraHtml(p, info) {
+    stats.paragraphs++;
+    const inner = await runsHtml(p);
+    const css = [];
+    const jc = wv(kid(info.pPr, 'jc')); if (jc === 'center') css.push('text-align:center'); else if (jc === 'right' || jc === 'end') css.push('text-align:right'); else if (jc === 'both') css.push('text-align:justify');
+    const shd = hex(wv(kid(info.pPr, 'shd'), 'fill')); if (shd) css.push('background:' + shd);
+    const st = css.length ? ` style="${css.join(';')}"` : '';
+    const tag = info.level && info.level <= 4 ? 'h' + info.level : 'p';
+    if (!inner.trim() && tag !== 'p') return '';
+    return `<${tag}${st}>${inner || ''}</${tag}>`;
+  }
+
+  // ---------- tabelas
+  const border = (b) => { if (!b) return null; const v = wv(b); if (!v || v === 'nil' || v === 'none') return 'none'; const sz = Math.max(1, Math.round((+wv(b, 'sz') || 4) / 8)); return `${sz}px solid ${hex(wv(b, 'color')) || '#000000'}`; };
+  async function tableHtml(tbl) {
+    stats.tables++;
+    const tblPr = kid(tbl, 'tblPr'); const tb = kid(tblPr, 'tblBorders');
+    const def = {}; for (const s of ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) def[s] = border(kid(tb, s));
+    const grid = kids(kid(tbl, 'tblGrid'), 'gridCol').map((g) => +wv(g, 'w') || 0); const gsum = grid.reduce((a, b) => a + b, 0) || 1;
+    const rows = kids(tbl, 'tr');
+    // matriz para vMerge
+    const cells = rows.map((tr) => { let col = 0; return kids(tr, 'tc').map((tc) => { const tcPr = kid(tc, 'tcPr'); const span = +(wv(kid(tcPr, 'gridSpan')) || 1); const vm = kid(tcPr, 'vMerge'); const c = { tc, tcPr, col, span, vm: vm ? (wv(vm) === 'restart' ? 'restart' : 'cont') : null, rowspan: 1 }; col += span; return c; }); });
+    cells.forEach((row, ri) => row.forEach((c) => { if (c.vm === 'restart') { for (let k = ri + 1; k < cells.length; k++) { const d = cells[k].find((x) => x.col === c.col); if (d && d.vm === 'cont') { c.rowspan++; d.skip = true; } else break; } } }));
+    let h = '<table><colgroup>' + grid.map((g) => `<col style="width:${(100 * g / gsum).toFixed(1)}%">`).join('') + '</colgroup><tbody>';
+    for (let ri = 0; ri < rows.length; ri++) {
+      const isHead = onOff(kid(kid(rows[ri], 'trPr'), 'tblHeader'));
+      h += '<tr>';
+      for (const c of cells[ri]) {
+        if (c.skip) continue;
+        const css = [];
+        const fill = hex(wv(kid(c.tcPr, 'shd'), 'fill')); if (fill) { css.push('background:' + fill); stats.shadedCells++; }
+        const tcb = kid(c.tcPr, 'tcBorders');
+        const first = c.col === 0, last = c.col + c.span >= grid.length, top = ri === 0, bottom = ri + c.rowspan >= rows.length;
+        const bs = { top: border(kid(tcb, 'top')) || (top ? def.top : def.insideH), bottom: border(kid(tcb, 'bottom')) || (bottom ? def.bottom : def.insideH), left: border(kid(tcb, 'left')) || border(kid(tcb, 'start')) || (first ? def.left : def.insideV), right: border(kid(tcb, 'right')) || border(kid(tcb, 'end')) || (last ? def.right : def.insideV) };
+        for (const [k, v] of Object.entries(bs)) if (v) css.push(`border-${k}:${v}`);
+        const va = wv(kid(c.tcPr, 'vAlign')); if (va === 'center') css.push('vertical-align:middle'); else if (va === 'bottom') css.push('vertical-align:bottom');
+        if (c.span > 1 || c.rowspan > 1) stats.mergedCells++;
+        const tag = isHead ? 'th' : 'td';
+        h += `<${tag}${c.span > 1 ? ` colspan="${c.span}"` : ''}${c.rowspan > 1 ? ` rowspan="${c.rowspan}"` : ''}${css.length ? ` style="${css.join(';')}"` : ''}>${(await blocksHtml(kids(c.tc))).html || '<p></p>'}</${tag}>`;
+      }
+      h += '</tr>';
+    }
+    return h + '</tbody></table>';
+  }
+
+  // ---------- blocos (com agrupamento de listas)
+  async function blocksHtml(elements) {
+    let html = ''; const stack = []; // {tag, ilvl}
+    const closeTo = (lvl) => { while (stack.length && stack[stack.length - 1].ilvl >= lvl) html += `</li></${stack.pop().tag}>`; };
+    for (const el of elements) {
+      if (el.localName === 'p') {
+        const info = pInfo(el);
+        if (info.toc) { stats.skippedToc++; continue; }
+        if (info.list) {
+          const fmt = (nums[info.list.numId] || {})[String(info.list.ilvl)] || 'bullet';
+          const tag = fmt === 'bullet' || fmt === 'none' ? 'ul' : 'ol';
+          const top = stack[stack.length - 1];
+          if (top && top.ilvl === info.list.ilvl && top.tag === tag) html += '</li><li>';
+          else if (top && top.ilvl > info.list.ilvl) { closeTo(info.list.ilvl + 1); const t2 = stack[stack.length - 1]; if (t2 && t2.ilvl === info.list.ilvl) html += '</li><li>'; else { stack.push({ tag, ilvl: info.list.ilvl }); html += `<${tag}><li>`; } }
+          else if (top && top.ilvl === info.list.ilvl) { closeTo(info.list.ilvl); stack.push({ tag, ilvl: info.list.ilvl }); html += `<${tag}><li>`; }
+          else { stack.push({ tag, ilvl: info.list.ilvl }); html += `<${tag}${fmt === 'lowerLetter' ? ' type="a"' : ''}><li>`; stats.lists++; }
+          html += await runsHtml(el); continue;
+        }
+        closeTo(0);
+        html += await paraHtml(el, info);
+      } else if (el.localName === 'tbl') { closeTo(0); html += await tableHtml(el); }
+      else if (el.localName === 'sdt') { closeTo(0); html += (await blocksHtml(kids(kid(el, 'sdtContent')))).html; }
+    }
+    closeTo(0);
+    return { html };
+  }
+
+  // ---------- divisão em partes e capítulos
+  const body = kid(doc.documentElement, 'body');
+  const els = kids(body).filter((e) => e.localName !== 'sectPr');
+  const textOf = (e) => Array.from(e.getElementsByTagNameNS(W, 't')).map((t) => t.textContent).join('').trim();
+  const h1In = (e) => {
+    const ps = e.localName === 'p' ? [e] : Array.from(e.getElementsByTagNameNS(W, 'p'));
+    for (const p of ps) { const i = pInfo(p); if (i.level === 1 && !i.toc && textOf(p)) return textOf(p); }
+    return null;
+  };
+  const items = []; // {kind:'part'|'chapter', title, els:[]}
+  let cur = { kind: 'chapter', title: 'Abertura', els: [] }; items.push(cur);
+  let pendingSection = null; let buffer = []; // parágrafos vazios / "SEÇÃO X" antes de um título
+  for (const el of els) {
+    const t = el.localName === 'p' ? textOf(el) : null;
+    if (el.localName === 'p' && /^SE[ÇC][ÃA]O\s+\S+$/i.test(t || '')) { pendingSection = t; continue; }
+    const h1 = h1In(el);
+    if (h1) {
+      if (pendingSection && el.localName === 'p') { cur = { kind: 'part', label: pendingSection, title: h1, els: [] }; items.push(cur); pendingSection = null; continue; }
+      pendingSection = null;
+      cur = { kind: 'chapter', title: h1, els: [el] }; items.push(cur); continue;
+    }
+    cur.els.push(el);
+  }
+  const out = [];
+  for (const it of items) {
+    if (it.kind === 'chapter' && it.title === 'Abertura' && !it.els.some((e) => textOf(e) || e.localName === 'tbl')) continue;
+    const { html } = await blocksHtml(it.els);
+    out.push({ kind: it.kind, label: it.label || null, title: it.title, html });
+  }
+  let title = null; try { const core = await read('docProps/core.xml'); title = core?.getElementsByTagName('dc:title')[0]?.textContent?.trim() || null; } catch {}
+  return { items: out, stats, title };
+}

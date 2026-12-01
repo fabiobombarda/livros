@@ -1,0 +1,35 @@
+# Porteiro (HTTPS automático e gratuito). Só as portas 80 e 443 ficam abertas na VPS.
+{
+	email {$ACME_EMAIL}
+}
+
+(seguranca) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+improbabilis.com.br {
+	import seguranca
+	encode zstd gzip
+	root * /srv/site
+	file_server
+}
+
+www.improbabilis.com.br {
+	redir https://improbabilis.com.br{uri} permanent
+}
+
+livros.improbabilis.com.br {
+	import seguranca
+	encode zstd gzip
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy livros:3000 {
+		flush_interval -1
+	}
+}
