@@ -112,6 +112,8 @@ test('conectores do Claude (livros e manutenção)', async () => {
   assert.equal((await mcp('/mcp', 'lvr_b_invalida', 'listar_livros')).status, 401);
   assert.equal((await mcp('/mcp-admin', tb, 'estado_do_sistema')).status, 401, 'chave de livros não abre a manutenção');
   assert.equal((await mcp('/mcp', tb, 'listar_livros')).data.length, 0, 'sem convite, não vê livros');
+  const viaKey = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-api-key': tb }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  assert.equal(viaKey.status, 200, 'aceita x-api-key');
   await admin.put(`/api/books/${S.book.id}/members/${bot.id}`, { role: 'editor_all' });
   const est = (await mcp('/mcp', tb, 'estrutura_do_livro', { book_id: S.book.id })).data;
   assert.ok(est.itens.length >= 4);

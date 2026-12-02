@@ -52,10 +52,11 @@ export function createApiToken(userId, name, scope) {
   return token;
 }
 export function tokenUser(req, scope) {
-  const h = req.headers.authorization || '';
-  const m = h.match(/^Bearer\s+(\S+)$/i);
-  if (!m) return null;
-  const row = one(`SELECT t.id AS token_id, t.scope, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.revoked = 0 AND u.active = 1`, sha256(m[1]));
+  // aceita "Authorization: Bearer <chave>", "x-api-key: <chave>" ou "x-auth-token: <chave>" (com ou sem "Bearer ")
+  const raw = req.headers.authorization || req.headers['x-api-key'] || req.headers['x-auth-token'] || '';
+  const tok = String(raw).trim().replace(/^Bearer\s+/i, '');
+  if (!/^lvr_[bm]_\S+$/.test(tok)) return null;
+  const row = one(`SELECT t.id AS token_id, t.scope, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.revoked = 0 AND u.active = 1`, sha256(tok));
   if (!row || row.scope !== scope) return null;
   run(`UPDATE api_tokens SET last_used = datetime('now') WHERE id = ?`, row.token_id);
   return row;

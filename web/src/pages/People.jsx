@@ -154,7 +154,7 @@ function ClaudeAccess({ users, books, details, onChanged, setRole }) {
       {bot && (
         <div className="card" style={{ padding: '22px 26px' }} >
           <div className="serif" style={{ fontSize: 19, fontWeight: 700, marginBottom: 6 }}>Chaves dos conectores</div>
-          <p className="muted" style={{ margin: '0 0 14px' }}>No Claude, vá em Configurações › Conectores › <b>Adicionar conector personalizado</b>, cole o endereço e, em cabeçalhos da requisição, adicione <code>Authorization: Bearer &lt;chave&gt;</code>.</p>
+          <p className="muted" style={{ margin: '0 0 14px' }}>No Claude: <b>Personalizar › Conectores › + Adicionar › Adicionar conector personalizado</b>. Cole o endereço, escolha <b>“Sem login”</b> e, em <b>Cabeçalhos da requisição</b>, escolha <code>x-api-key</code> com a chave como valor. Não tire print da chave.</p>
           <div className="row wrap" style={{ gap: 10 }}>
             <button className="btn" onClick={() => mk('books')}><Icon name="book" /> Gerar chave — Livros</button>
             <button className="btn" onClick={() => mk('maintenance')}><Icon name="settings" /> Gerar chave — Manutenção</button>
@@ -169,8 +169,8 @@ function ClaudeAccess({ users, books, details, onChanged, setRole }) {
           <h2>Chave criada</h2>
           <div className="banner warn"><Icon name="info" /> Copie agora: por segurança ela não será mostrada de novo.</div>
           <label className="field">Endereço do conector<input className="input" readOnly value={url(shown.scope)} onFocus={(e) => e.target.select()} /></label>
-          <label className="field">Cabeçalho Authorization<input className="input" readOnly value={`Bearer ${shown.token}`} onFocus={(e) => e.target.select()} /></label>
-          <div className="row"><span className="spacer" /><button className="btn" onClick={() => { navigator.clipboard?.writeText(`Bearer ${shown.token}`); toast('Copiado'); }}>Copiar cabeçalho</button><button className="btn primary" onClick={() => setShown(null)}>Pronto</button></div>
+          <label className="field">Chave (cabeçalho x-api-key)<input className="input" readOnly value={shown.token} onFocus={(e) => e.target.select()} /></label>
+          <div className="row"><span className="spacer" /><button className="btn" onClick={() => { navigator.clipboard?.writeText(shown.token); toast('Chave copiada'); }}>Copiar chave</button><button className="btn primary" onClick={() => setShown(null)}>Pronto</button></div>
         </Modal>
       )}
     </div>
