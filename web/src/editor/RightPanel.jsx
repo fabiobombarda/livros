@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, toast, when, navigate } from '../lib/api.jsx';
 import { Icon, Avatar } from '../components/ui.jsx';
-import { META_FIELDS } from '../lib/book.js';
+import { META_FIELDS, fmtDate } from '../lib/book.js';
 
 export default function RightPanel({ book, node, me, tab, setTab, notesTick, editor, onFind, onSaveMeta, onClose, onChanged }) {
   return (
@@ -83,19 +83,38 @@ function Versions({ book, node }) {
 
 function Data({ book, node, onSaveMeta, onChanged }) {
   const [m, setM] = useState(node.meta || {}); const [eds, setEds] = useState(node.editors || []);
+  const [rv, setRv] = useState({ date: new Date().toISOString().slice(0, 10), by: '', note: '' });
   useEffect(() => { setM(node.meta || {}); setEds(node.editors || []); }, [node.id, node.rev]);
   const set = (k, v) => setM({ ...m, [k]: v });
+  const can = book.canManage; // só o organizador altera dados e visibilidade
   const chosen = book.members.filter((x) => x.role === 'editor_some');
+  const revs = Array.isArray(m.revisions) ? m.revisions : [];
   return (
     <div className="col" style={{ padding: 14, gap: 12 }}>
       <div className="panel-title">Dados do capítulo</div>
-      <p className="muted small" style={{ margin: 0 }}>Geram a faixa colorida e a linha “Versão · Elaboração · …”. Para mudar em todos os capítulos de uma vez, use a prévia do livro.</p>
+      <p className="muted small" style={{ margin: 0 }}>{can ? 'Geram a faixa colorida e a linha “Versão · Elaboração · …”. O que aparece impresso você escolhe aqui (neste capítulo) e na prévia (em todos).' : 'Somente o organizador do livro altera estes dados.'}</p>
       {META_FIELDS.map(([k, label, ph]) => (
-        <label key={k} className="field">{label}<input className="input" value={m[k] || ''} placeholder={ph} disabled={!node.canEdit} onChange={(e) => set(k, e.target.value)} /></label>
+        <label key={k} className="field">{label}<input className="input" value={m[k] || ''} placeholder={can ? ph : ''} disabled={!can} onChange={(e) => set(k, e.target.value)} /></label>
       ))}
-      <label className="check"><input type="checkbox" checked={!!m.hide_band} disabled={!node.canEdit} onChange={(e) => set('hide_band', e.target.checked)} /> Esconder a faixa colorida neste capítulo</label>
-      <label className="check"><input type="checkbox" checked={!!m.hide_meta} disabled={!node.canEdit} onChange={(e) => set('hide_meta', e.target.checked)} /> Esconder a linha de dados neste capítulo</label>
-      {node.canEdit && <button className="btn primary" onClick={() => onSaveMeta(m)}>Salvar dados</button>}
+      <div className="panel-title" style={{ marginTop: 6 }}>Histórico de revisões</div>
+      {revs.length === 0 && <div className="muted small">Nenhuma revisão registrada.</div>}
+      {revs.map((r, i) => (
+        <div key={i} className="row" style={{ alignItems: 'flex-start', gap: 8, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 8 }}>
+          <div className="grow"><div style={{ fontSize: 13.5, fontWeight: 500 }}>{fmtDate(r.date) || 'sem data'} · {r.by || '—'}</div>{r.note && <div className="muted small">{r.note}</div>}</div>
+          {can && <button className="icon-btn" aria-label="Remover revisão" onClick={() => set('revisions', revs.filter((_, k) => k !== i))}><Icon name="x" size={14} /></button>}
+        </div>
+      ))}
+      {can && (
+        <div className="col" style={{ gap: 6, padding: 10, background: 'var(--paper-2)', borderRadius: 8 }}>
+          <div className="row" style={{ gap: 6 }}><input className="input" type="date" value={rv.date} onChange={(e) => setRv({ ...rv, date: e.target.value })} style={{ maxWidth: 150 }} aria-label="Data da revisão" /><input className="input" placeholder="Revisor(a)" value={rv.by} onChange={(e) => setRv({ ...rv, by: e.target.value })} aria-label="Revisor" /></div>
+          <input className="input" placeholder="Observação (opcional)" value={rv.note} onChange={(e) => setRv({ ...rv, note: e.target.value })} aria-label="Observação" />
+          <button className="btn sm" disabled={!rv.by && !rv.date} onClick={() => { set('revisions', [...revs, rv]); setRv({ date: new Date().toISOString().slice(0, 10), by: '', note: '' }); }}><Icon name="plus" size={14} /> Adicionar revisão</button>
+        </div>
+      )}
+      <div className="panel-title" style={{ marginTop: 6 }}>Neste capítulo</div>
+      <label className="check"><input type="checkbox" checked={!!m.hide_band} disabled={!can} onChange={(e) => set('hide_band', e.target.checked)} /> Esconder a faixa colorida</label>
+      <label className="check"><input type="checkbox" checked={!!m.hide_meta} disabled={!can} onChange={(e) => set('hide_meta', e.target.checked)} /> Esconder a linha de dados</label>
+      {can && <button className="btn primary" onClick={() => onSaveMeta(m)}>Salvar dados</button>}
       {book.canManage && (
         <>
           <div className="panel-title" style={{ marginTop: 10 }}>Quem edita este capítulo</div>

@@ -60,6 +60,7 @@ test('participantes, livro e permissões', async () => {
   assert.equal(b.nodes.find((n) => n.id === S.c1.id).canEdit, true);
   assert.equal(b.nodes.find((n) => n.id === S.c2.id).canEdit, false);
   assert.equal((await ana.put(`/api/nodes/${S.c2.id}`, { content: '<p>x</p>', rev: 1 })).status, 403);
+  assert.equal((await ana.put(`/api/nodes/${S.c1.id}`, { meta: { hide_meta: true }, rev: 1 })).status, 403, 'autora não mexe nos dados do capítulo');
   assert.equal((await leitor.put(`/api/nodes/${S.c1.id}`, { content: '<p>x</p>', rev: 1 })).status, 403);
   assert.equal((await leitor.get(`/api/nodes/${S.c1.id}`)).status, 200, 'leitor lê');
   assert.equal((await ana.get(`/api/books/${S.book.id}/full`)).status, 403, 'autor não baixa o livro');

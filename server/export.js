@@ -14,14 +14,21 @@ function inlineAssets(html) {
   });
 }
 
+function authorsList(b, ctx) {
+  const norm = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); const c = norm(ctx.replace(/<[^>]+>/g, ' '));
+  return [b.owner, ...b.members].filter((u, i, a) => u && !u.is_bot && a.findIndex((x) => x.id === u.id) === i).filter((u) => !c.includes(norm(u.name)))
+    .sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')).map((u) => `<p style="text-align:center"><strong><span style="font-size:13pt">${esc(u.name)}</span></strong></p>`).join('');
+}
+const fill = (html, b) => html.replace(/<div[^>]*data-type="authors-list"[^>]*>\s*<\/div>/g, (m, off) => authorsList(b, html.slice(0, off)));
+
 export async function exportDocx(user, bookId) {
   const b = fullBook(user, bookId);
   const s = b.settings;
   let html = `<h1 style="text-align:center">${esc(b.title)}</h1>${b.subtitle ? `<p style="text-align:center">${esc(b.subtitle)}</p>` : ''}`;
   for (const n of b.nodes) {
     html += '<div class="page-break" style="page-break-after: always"></div>';
-    if (n.kind === 'part') html += `<p style="text-align:center;color:#C2410C"><strong>${esc(n.label || '')}</strong></p><h1 style="text-align:center">${esc(n.title)}</h1>${n.content || ''}`;
-    else html += chapterHeader(n, s, { forWord: true }) + (n.content || '');
+    if (n.kind === 'part') html += `<p style="text-align:center;color:#C2410C"><strong>${esc(n.label || '')}</strong></p><h1 style="text-align:center">${esc(n.title)}</h1>${fill(n.content || '', b)}`;
+    else html += chapterHeader(n, s, { forWord: true }) + fill(n.content || '', b);
   }
   html = inlineAssets(html).replace(/<h1/g, '<h1 style="font-size:16pt"');
   const buffer = await HTMLtoDOCX(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(b.title)}</title></head><body>${html}</body></html>`, null, {

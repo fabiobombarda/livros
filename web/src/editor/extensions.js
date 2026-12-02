@@ -21,6 +21,9 @@ const BlockStyle = Extension.create({
   },
 });
 const cellStyle = { default: null, parseHTML: (el) => el.getAttribute('style') || null, renderHTML: (a) => (a.cellStyle ? { style: a.cellStyle } : {}) };
+const tableAlign = { default: null, parseHTML: (el) => { const st = el.getAttribute('style') || ''; const l = /margin-left:\s*auto/.test(st), r = /margin-right:\s*auto/.test(st); return l && r ? 'center' : l ? 'right' : null; },
+  renderHTML: (a) => (a.tableAlign === 'center' ? { style: 'margin-left:auto;margin-right:auto' } : a.tableAlign === 'right' ? { style: 'margin-left:auto;margin-right:0' } : {}) };
+const WordTable = Table.extend({ addAttributes() { return { ...this.parent?.(), tableAlign }; } });
 const Cell = TableCell.extend({ addAttributes() { return { ...this.parent?.(), cellStyle }; } });
 const Header = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), cellStyle }; } });
 
@@ -31,12 +34,20 @@ export const PageBreak = Node.create({
   addCommands() { return { setPageBreak: () => ({ commands }) => commands.insertContent({ type: this.name }) }; },
 });
 
+// Bloco que vira, na prévia e no Word, a lista de pessoas com acesso ao livro.
+export const AuthorsList = Node.create({
+  name: 'authorsList', group: 'block', atom: true, selectable: true, draggable: true,
+  parseHTML() { return [{ tag: 'div[data-type="authors-list"]' }]; },
+  renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'authors-list', class: 'authors-list' })]; },
+  addCommands() { return { insertAuthorsList: () => ({ commands }) => commands.insertContent({ type: this.name }) }; },
+});
+
 export function buildExtensions() {
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3, 4] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener', target: '_blank' } } }),
     BlockStyle, TextStyle, Color, FontSize, FontFamily, BackgroundColor, Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
-    Table.configure({ resizable: true, lastColumnResizable: false, cellMinWidth: 40 }), TableRow, Cell, Header,
-    Image.configure({ inline: true, allowBase64: true }), Subscript, Superscript, PageBreak,
+    WordTable.configure({ resizable: true, lastColumnResizable: false, cellMinWidth: 20 }), TableRow, Cell, Header,
+    Image.configure({ inline: true, allowBase64: true }), Subscript, Superscript, PageBreak, AuthorsList,
   ];
 }

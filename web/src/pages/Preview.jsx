@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, Link, toast, debounce } from '../lib/api.jsx';
+import { api, Link, toast, debounce, navigate } from '../lib/api.jsx';
 import { Icon, Spinner, Modal } from '../components/ui.jsx';
 import { UserMenu } from '../components/Header.jsx';
-import { FORMATS, MARGINS, FONTS, META_FIELDS } from '../lib/book.js';
+import { FORMATS, MARGINS, FONTS, META_FIELDS, LINE_FIELDS } from '../lib/book.js';
 import { buildBookHtml, iframeDoc } from '../lib/paged.js';
 import '../editor/editor.css';
 
@@ -124,10 +124,14 @@ export default function Preview({ bookId }) {
                 <div className="panel-title">Dados dos capítulos</div>
                 <label className="check"><input type="checkbox" checked={s.meta?.band !== false} onChange={(e) => updIn('meta', { band: e.target.checked })} /> Faixa colorida com o código</label>
                 <label className="check"><input type="checkbox" checked={s.meta?.show !== false} onChange={(e) => updIn('meta', { show: e.target.checked })} /> Linha “Versão · Elaboração · …”</label>
-                {s.meta?.show !== false && <div className="col" style={{ gap: 4, paddingLeft: 26 }}>{META_FIELDS.filter(([k]) => k !== 'code').map(([k, label]) => { const on = (s.meta?.fields || []).includes(k); return <label key={k} className="check small"><input type="checkbox" checked={on} onChange={() => updIn('meta', { fields: on ? s.meta.fields.filter((x) => x !== k) : [...(s.meta?.fields || []), k].sort((a, b) => META_FIELDS.findIndex((f) => f[0] === a) - META_FIELDS.findIndex((f) => f[0] === b)) })} /> {label}</label>; })}</div>}
+                {s.meta?.show !== false && <div className="col" style={{ gap: 4, paddingLeft: 26 }}>{LINE_FIELDS.map(([k, label]) => { const on = (s.meta?.fields || []).includes(k); return <label key={k} className="check small"><input type="checkbox" checked={on} onChange={() => updIn('meta', { fields: on ? s.meta.fields.filter((x) => x !== k) : [...(s.meta?.fields || []), k].sort((a, b) => LINE_FIELDS.findIndex((f) => f[0] === a) - LINE_FIELDS.findIndex((f) => f[0] === b)) })} /> {label}</label>; })}</div>}
                 <div className="row"><label className="field grow">Cor do código<input type="color" className="input" style={{ padding: 3 }} value={s.bandColors?.code || '#2E7D8C'} onChange={(e) => updIn('bandColors', { code: e.target.value })} /></label><label className="field grow">Cor do título<input type="color" className="input" style={{ padding: 3 }} value={s.bandColors?.title || '#1F3A5F'} onChange={(e) => updIn('bandColors', { title: e.target.value })} /></label></div>
                 <button className="btn" onClick={() => setBulk(true)}><Icon name="pen" size={16} /> Alterar em todos os capítulos…</button>
               </section>
+              {full.role === 'owner' && <section className="col">
+                <div className="panel-title">Livro</div>
+                <button className="btn danger" onClick={async () => { const t = window.prompt(`Para apagar o livro inteiro (capítulos, versões e notas), digite o título exatamente:\n\n${full.title}`); if (t == null) return; if (t.trim() !== full.title.trim()) return toast('O título não confere. Nada foi apagado.', 'bad'); try { await api.del(`/api/books/${bookId}`); toast('Livro apagado'); navigate('/'); } catch (e) { toast(e.message, 'bad'); } }}><Icon name="trash" size={16} /> Apagar este livro…</button>
+              </section>}
             </div>
           </div>
         </aside>
@@ -143,11 +147,13 @@ export default function Preview({ bookId }) {
 
 function BulkMeta({ bookId, onClose, onDone }) {
   const [v, setV] = useState({}); const [unset, setUnset] = useState([]); const [busy, setBusy] = useState(false);
+  const [rev, setRev] = useState({ date: '', by: '', note: '' });
   const go = async () => {
     const set = Object.fromEntries(Object.entries(v).filter(([, x]) => x.trim()));
-    if (!Object.keys(set).length && !unset.length) return;
+    const addRevision = rev.date || rev.by ? rev : null;
+    if (!Object.keys(set).length && !unset.length && !addRevision) return;
     if (!window.confirm('Aplicar em todos os capítulos do livro? Cada capítulo ganha uma versão no histórico, então dá para desfazer.')) return;
-    setBusy(true); try { const r = await api.post(`/api/books/${bookId}/meta`, { set, unset }); toast(`${r.updated} capítulos atualizados`); onDone(); } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
+    setBusy(true); try { const r = await api.post(`/api/books/${bookId}/meta`, { set, unset, addRevision }); toast(`${r.updated} capítulos atualizados`); onDone(); } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
   };
   return (
     <Modal onClose={onClose} label="Alterar dados em todos os capítulos">
@@ -159,6 +165,9 @@ function BulkMeta({ bookId, onClose, onDone }) {
           <label className="check small" style={{ height: 40 }}><input type="checkbox" checked={unset.includes(k)} onChange={(e) => setUnset(e.target.checked ? [...unset, k] : unset.filter((x) => x !== k))} /> remover de todos</label>
         </div>
       ))}
+      <div className="panel-title" style={{ marginTop: 6 }}>Registrar uma revisão em todos</div>
+      <div className="row"><input className="input" type="date" style={{ maxWidth: 170 }} value={rev.date} onChange={(e) => setRev({ ...rev, date: e.target.value })} aria-label="Data" /><input className="input" placeholder="Revisor(a)" value={rev.by} onChange={(e) => setRev({ ...rev, by: e.target.value })} aria-label="Revisor" /></div>
+      <input className="input" placeholder="Observação (opcional)" value={rev.note} onChange={(e) => setRev({ ...rev, note: e.target.value })} aria-label="Observação" />
       <div className="row"><span className="spacer" /><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={go} disabled={busy}>{busy ? 'Aplicando…' : 'Aplicar em todos'}</button></div>
     </Modal>
   );

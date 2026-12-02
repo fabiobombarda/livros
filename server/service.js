@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS = {
   toc: true, tocDepth: 1, chapterNewPage: true, oddStart: false,
   header: { show: true, left: '{livro}', right: '{capitulo}' },
   footer: { show: true, text: '', pageNumbers: true },
-  meta: { show: true, band: true, fields: ['version', 'elaborated', 'next_review', 'authors', 'reviewers'] },
+  meta: { show: true, band: true, fields: ['version', 'elaborated', 'next_review', 'authors', 'editors', 'reviewers'] },
   bandColors: { code: '#2E7D8C', title: '#1F3A5F' },
   index: { show: true, title: 'Índice remissivo' },
   authorsLine: true,
@@ -178,7 +178,10 @@ export function getNode(user, id) {
 // Salvamentos automáticos da mesma pessoa em até 10 min se juntam numa só versão; "Salvar versão" sempre cria uma nova.
 export function saveNode(user, id, { content, title, meta, rev, explicit = false, label = null, kind = null }, via = 'web') {
   const n = nodeOr404(id);
-  if (!canEditNode(user, n)) deny('Você não tem permissão para editar este capítulo.');
+  const role = bookRole(user, n.book_id);
+  if (!canEditNode(user, n, role)) deny('Você não tem permissão para editar este capítulo.');
+  // dados do capítulo (editores, revisores, revisões, o que aparece impresso): só o organizador decide
+  if (meta != null && !manages(role) && JSON.stringify({ ...json(n.meta), ...meta }) !== JSON.stringify(json(n.meta))) deny('Só o organizador do livro altera os dados do capítulo.');
   if (rev != null && Number(rev) !== n.rev) { const cur = getNode(user, id); throw Object.assign(new HttpError(409, `Este capítulo foi alterado por ${cur.updated_by_name || 'outra pessoa'} enquanto você editava.`), { current: cur }); }
   const html = content != null ? clean(content) : n.content;
   const newTitle = title != null ? (String(title).trim() || n.title) : n.title;
@@ -220,16 +223,17 @@ export function deleteNode(user, id) {
   log(user.id, n.kind === 'part' ? 'apagou seção' : 'apagou capítulo', { bookId: n.book_id, detail: n.title }); emit(n.book_id, 'outline', {});
 }
 // Dados do capítulo (código, versão, datas, autores) em vários capítulos de uma vez.
-export function bulkMeta(user, bookId, { nodeIds, set = {}, unset = [] }) {
+export function bulkMeta(user, bookId, { nodeIds, set = {}, unset = [], addRevision = null }) {
   requireManage(user, bookId);
   const ids = nodeIds?.length ? nodeIds : all(`SELECT id FROM nodes WHERE book_id = ? AND kind = 'chapter'`, bookId).map((r) => r.id);
   let count = 0;
   for (const id of ids) {
     const n = one('SELECT * FROM nodes WHERE id = ? AND book_id = ?', id, bookId); if (!n) continue;
     const m = { ...json(n.meta), ...set }; for (const k of unset) delete m[k];
+    if (addRevision && (addRevision.date || addRevision.by)) m.revisions = [...(Array.isArray(m.revisions) ? m.revisions : []), { date: addRevision.date || '', by: addRevision.by || '', note: addRevision.note || '' }];
     saveNode(user, id, { meta: m }); count++;
   }
-  log(user.id, 'alterou dados de capítulos em lote', { bookId, detail: `${count} capítulo(s): ${Object.keys(set).concat(unset).join(', ')}` });
+  log(user.id, 'alterou dados de capítulos em lote', { bookId, detail: `${count} capítulo(s): ${Object.keys(set).concat(unset).concat(addRevision ? ['revisão'] : []).join(', ')}` });
   return { updated: count };
 }
 

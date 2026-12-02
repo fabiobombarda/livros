@@ -12,6 +12,8 @@ const styles = {
     'text-transform': [/^(uppercase|lowercase|capitalize|none)$/], 'font-variant': [/^(small-caps|normal)$/],
     border, 'border-top': border, 'border-bottom': border, 'border-left': border, 'border-right': border,
     width: len, 'max-width': len, 'min-width': len, height: len,
+    margin: [/^[-\d.\s]+(pt|px|em|%|mm)?(\s+[-\d.]+(pt|px|em|%|mm)?){0,3}$/, /^auto$/, /^[\w\s.%-]+$/], 'margin-top': [...len, /^auto$/], 'margin-bottom': [...len, /^auto$/], 'margin-left': [...len, /^auto$/], 'margin-right': [...len, /^auto$/],
+    padding: [/^[\d.\s]+(px|pt|em|mm)?(\s+[\d.]+(px|pt|em|mm)?){0,3}$/],
   },
 };
 const OPTS = {
@@ -22,7 +24,7 @@ const OPTS = {
     a: ['href', 'target', 'rel'], img: ['src', 'alt', 'width', 'height'], td: ['colspan', 'rowspan', 'colwidth'], th: ['colspan', 'rowspan', 'colwidth'],
     ol: ['type', 'start'], col: ['span'],
   },
-  allowedClasses: { '*': ['page-break', 'index-term', 'tableWrapper'] },
+  allowedClasses: { '*': ['page-break', 'index-term', 'tableWrapper', 'authors-list'] },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowedSchemesByTag: { img: ['data', 'http', 'https'] },
   allowedStyles: styles,

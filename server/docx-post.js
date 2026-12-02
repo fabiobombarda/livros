@@ -33,6 +33,7 @@ export function extractMeta(item) {
 
 // Larguras em px por célula (o editor usa "colwidth"); remove o colgroup.
 export function addColWidths(html) {
+  if (/colwidth="/.test(html)) return html; // o importador já definiu as larguras (px, como no Word)
   const body = frag(html); const TOTAL = 640;
   for (const t of body.querySelectorAll('table')) {
     const cg = elKids(t).find((c) => c.tagName === 'COLGROUP');

@@ -99,6 +99,7 @@ export default function Toolbar({ editor, onImage, onNote, onPageBreakToggle, pa
       <B name="image" label="Inserir imagem" run={onImage} />
       <B name="link" label="Link" active={editor.isActive('link')} run={() => { const prev = editor.getAttributes('link').href || ''; const url = window.prompt('Endereço do link (vazio para remover):', prev); if (url === null) return; if (!url) c().unsetLink().run(); else c().setLink({ href: url }).run(); }} />
       <B name="break" label="Quebra de página" run={() => c().setPageBreak().run()} />
+      <B name="users" label="Inserir lista automática de autores e revisores (pessoas com acesso ao livro)" run={() => c().insertAuthorsList().run()} />
       <B name="clear" label="Limpar formatação" run={() => c().unsetAllMarks().clearNodes().run()} />
       <span className="spacer" />
       {onIndexTerm && <B name="hash" label="Adicionar seleção ao índice remissivo" run={onIndexTerm} />}

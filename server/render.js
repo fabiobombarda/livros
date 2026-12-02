@@ -1,15 +1,18 @@
 // Montagem do HTML de cada capítulo para prévia e exportação: faixa de código, título e linha de dados.
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export const META_LABELS = { version: 'Versão', elaborated: 'Elaboração', next_review: 'Próxima revisão', authors: 'Autores', reviewers: 'Revisor' };
+export const META_LABELS = { version: 'Versão', elaborated: 'Elaboração', next_review: 'Próxima revisão', authors: 'Autores', editors: 'Editores', reviewers: 'Revisor' };
+const fmtDate = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || ''); };
 
 export function metaLine(meta = {}, settings) {
   const f = settings?.meta?.fields || Object.keys(META_LABELS);
   const parts = [];
   for (const k of f) {
-    const v = meta[k]; if (!v) continue;
+    if (k === 'last_review') { const r = (meta.revisions || []).filter((x) => x.date || x.by).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).pop(); if (r) parts.push(`Revisado${r.date ? ` em ${esc(fmtDate(r.date))}` : ''}${r.by ? ` por ${esc(r.by)}` : ''}`); continue; }
+    const v = meta[k]; if (!v || typeof v !== 'string') continue;
     if (k === 'version') parts.push(`Versão ${esc(v)}`);
     else if (k === 'authors') parts.push(`${/\se\s|,/.test(v) ? 'Autores' : 'Autor'}: ${esc(v)}`);
+    else if (k === 'editors') parts.push(`${/\se\s|,/.test(v) ? 'Editores' : 'Editor'}: ${esc(v)}`);
     else if (k === 'reviewers') parts.push(`${/\se\s|,/.test(v) ? 'Revisores' : 'Revisor'}: ${esc(v)}`);
     else parts.push(`${META_LABELS[k]}: ${esc(v)}`);
   }

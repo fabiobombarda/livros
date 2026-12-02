@@ -131,6 +131,12 @@ export async function importDocx(buf, { imageHandler } = {}) {
     const css = [];
     const jc = wv(kid(info.pPr, 'jc')); if (jc === 'center') css.push('text-align:center'); else if (jc === 'right' || jc === 'end') css.push('text-align:right'); else if (jc === 'both') css.push('text-align:justify');
     const shd = hex(wv(kid(info.pPr, 'shd'), 'fill')); if (shd) css.push('background:' + shd);
+    const tagLvl = info.level && info.level <= 4;
+    if (!tagLvl) { // espaço antes/depois do parágrafo (Word: 0 quando não definido)
+      const sp = kid(info.pPr, 'spacing'); const b = +(wv(sp, 'before') || 0), a = +(wv(sp, 'after') || 0);
+      css.push(`margin:${+(b / 20).toFixed(1)}pt 0 ${+(a / 20).toFixed(1)}pt`);
+      const ind = kid(info.pPr, 'ind'); const left = +(wv(ind, 'left') || wv(ind, 'start') || 0); if (left > 0) css.push(`margin-left:${Math.round(left / 15)}px`);
+    }
     const st = css.length ? ` style="${css.join(';')}"` : '';
     const tag = info.level && info.level <= 4 ? 'h' + info.level : 'p';
     if (!inner.trim() && tag !== 'p') return '';
@@ -144,11 +150,19 @@ export async function importDocx(buf, { imageHandler } = {}) {
     const tblPr = kid(tbl, 'tblPr'); const tb = kid(tblPr, 'tblBorders');
     const def = {}; for (const s of ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) def[s] = border(kid(tb, s));
     const grid = kids(kid(tbl, 'tblGrid'), 'gridCol').map((g) => +wv(g, 'w') || 0); const gsum = grid.reduce((a, b) => a + b, 0) || 1;
+    const hasBorders = !!tb; // sem bordas na tabela: só aparecem as definidas célula a célula (como no Word)
+    const cm = kid(tblPr, 'tblCellMar'); const pad = (side, d) => Math.round((+(wv(kid(cm, side), 'w') ?? d) || d) / 15);
+    const padCss = `padding:${pad('top', 0)}px ${pad('right', 108) || pad('end', 108)}px ${pad('bottom', 0)}px ${pad('left', 108) || pad('start', 108)}px`;
+    const tw = kid(tblPr, 'tblW'); const twType = wv(tw, 'type'); const twVal = +wv(tw, 'w') || 0;
+    const tjc = wv(kid(tblPr, 'jc'));
+    const tcss = [];
+    if (twType === 'dxa' && twVal) tcss.push(`width:${Math.round(twVal / 15)}px`); else if (twType === 'pct' && twVal) tcss.push(`width:${(twVal / 50).toFixed(0)}%`);
+    if (tjc === 'center') tcss.push('margin-left:auto', 'margin-right:auto'); else if (tjc === 'right' || tjc === 'end') tcss.push('margin-left:auto', 'margin-right:0');
     const rows = kids(tbl, 'tr');
     // matriz para vMerge
     const cells = rows.map((tr) => { let col = 0; return kids(tr, 'tc').map((tc) => { const tcPr = kid(tc, 'tcPr'); const span = +(wv(kid(tcPr, 'gridSpan')) || 1); const vm = kid(tcPr, 'vMerge'); const c = { tc, tcPr, col, span, vm: vm ? (wv(vm) === 'restart' ? 'restart' : 'cont') : null, rowspan: 1 }; col += span; return c; }); });
     cells.forEach((row, ri) => row.forEach((c) => { if (c.vm === 'restart') { for (let k = ri + 1; k < cells.length; k++) { const d = cells[k].find((x) => x.col === c.col); if (d && d.vm === 'cont') { c.rowspan++; d.skip = true; } else break; } } }));
-    let h = '<table><colgroup>' + grid.map((g) => `<col style="width:${(100 * g / gsum).toFixed(1)}%">`).join('') + '</colgroup><tbody>';
+    let h = `<table${tcss.length ? ` style="${tcss.join(';')}"` : ''}><colgroup>${grid.map((g) => `<col style="width:${Math.max(20, Math.round(g / 15))}px">`).join('')}</colgroup><tbody>`;
     for (let ri = 0; ri < rows.length; ri++) {
       const isHead = onOff(kid(kid(rows[ri], 'trPr'), 'tblHeader'));
       h += '<tr>';
@@ -159,11 +173,13 @@ export async function importDocx(buf, { imageHandler } = {}) {
         const tcb = kid(c.tcPr, 'tcBorders');
         const first = c.col === 0, last = c.col + c.span >= grid.length, top = ri === 0, bottom = ri + c.rowspan >= rows.length;
         const bs = { top: border(kid(tcb, 'top')) || (top ? def.top : def.insideH), bottom: border(kid(tcb, 'bottom')) || (bottom ? def.bottom : def.insideH), left: border(kid(tcb, 'left')) || border(kid(tcb, 'start')) || (first ? def.left : def.insideV), right: border(kid(tcb, 'right')) || border(kid(tcb, 'end')) || (last ? def.right : def.insideV) };
-        for (const [k, v] of Object.entries(bs)) if (v) css.push(`border-${k}:${v}`);
+        for (const [k, v] of Object.entries(bs)) css.push(`border-${k}:${v || (hasBorders ? '1px solid #000000' : 'none')}`);
+        css.push(padCss);
         const va = wv(kid(c.tcPr, 'vAlign')); if (va === 'center') css.push('vertical-align:middle'); else if (va === 'bottom') css.push('vertical-align:bottom');
         if (c.span > 1 || c.rowspan > 1) stats.mergedCells++;
         const tag = isHead ? 'th' : 'td';
-        h += `<${tag}${c.span > 1 ? ` colspan="${c.span}"` : ''}${c.rowspan > 1 ? ` rowspan="${c.rowspan}"` : ''}${css.length ? ` style="${css.join(';')}"` : ''}>${(await blocksHtml(kids(c.tc))).html || '<p></p>'}</${tag}>`;
+        const cw = grid.slice(c.col, c.col + c.span).map((g) => Math.max(20, Math.round(g / 15))).join(',');
+        h += `<${tag}${cw ? ` colwidth="${cw}"` : ''}${c.span > 1 ? ` colspan="${c.span}"` : ''}${c.rowspan > 1 ? ` rowspan="${c.rowspan}"` : ''}${css.length ? ` style="${css.join(';')}"` : ''}>${(await blocksHtml(kids(c.tc))).html || '<p></p>'}</${tag}>`;
       }
       h += '</tr>';
     }

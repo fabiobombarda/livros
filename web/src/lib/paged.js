@@ -50,7 +50,7 @@ h1.ch-title { string-set: chapter content(text); font-size: 1.55em; line-height:
 .ch-meta { color: #6F6F6F; font-size: .72em; font-style: italic; margin: 1mm 0 5mm; }
 p { margin: 0 0 .55em; orphans: 2; widows: 2; } h2 { font-size: 1.12em; color: #1F3A5F; border-bottom: .8pt solid #2E7D8C; padding-bottom: .6mm; margin: 1.2em 0 .45em; break-after: avoid; } h3 { font-size: 1em; color: #2E7D8C; margin: .9em 0 .3em; break-after: avoid; } h4 { font-size: 1em; margin: .8em 0 .3em; break-after: avoid; }
 ul, ol { margin: 0 0 .6em; padding-left: 1.4em; } li > p { margin: 0 0 .15em; }
-table { border-collapse: collapse; width: 100%; margin: .4em 0 .9em; font-size: .9em; table-layout: fixed; }
+table { border-collapse: collapse; width: 100%; max-width: 100%; margin: .3em 0 .5em; table-layout: fixed; }
 td, th { padding: .9mm 1.6mm; vertical-align: top; border: .5pt solid #D4D9DE; text-align: left; font-weight: inherit; } td p, th p { margin: 0 0 .1em; }
 img { max-width: 100%; height: auto; max-height: ${Math.round((f.h - M.top - M.bottom - 16) * 0.95)}mm; object-fit: contain; } a { color: #1F5FA8; } blockquote { margin: .6em 0; padding: .2em .9em; border-left: 2pt solid #E7C3AE; color: #3E4856; }
 .page-break { break-after: page; height: 0; } mark { padding: 0 .3mm; }
@@ -97,6 +97,16 @@ export function indexHtml(terms, pagesById, title) {
   return h + '</div></section>';
 }
 
+// Pessoas com acesso ao livro (sem o assistente de IA), em ordem alfabética, sem repetir quem já aparece no texto.
+export function authorsListHtml(full, contextText = '') {
+  const norm = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const ctx = norm(contextText.replace(/<[^>]+>/g, ' '));
+  const people = [full.owner, ...full.members].filter((u, i, a) => u && !u.is_bot && a.findIndex((x) => x.id === u.id) === i)
+    .filter((u) => !ctx.includes(norm(u.name))).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return people.map((u) => `<p style="text-align:center;margin:0 0 2pt"><strong><span style="font-size:13pt">${esc(u.name)}</span></strong></p>`).join('');
+}
+const fillAuthors = (html, full) => html.replace(/<div[^>]*data-type="authors-list"[^>]*>\s*<\/div>/g, (m, off) => authorsListHtml(full, html.slice(0, off)));
+
 export function buildBookHtml(full, s, { scope = 'all', withIndex = false, indexPages = null } = {}) {
   const nodes = full.nodes; const names = Object.fromEntries([full.owner, ...full.members].map((u) => [u.id, u.name]));
   let pick = nodes;
@@ -116,8 +126,8 @@ export function buildBookHtml(full, s, { scope = 'all', withIndex = false, index
     }
   }
   for (const n of pick) {
-    if (n.kind === 'part') { h += `<section class="part-page" id="n${n.id}">${n.label ? `<div class="lbl">${esc(n.label)}</div>` : ''}<h1>${esc(n.title)}</h1>${n.content ? `<div class="intro">${n.content}</div>` : ''}</section>`; continue; }
-    let body = n.content || ''; let hi = 0;
+    if (n.kind === 'part') { h += `<section class="part-page" id="n${n.id}">${n.label ? `<div class="lbl">${esc(n.label)}</div>` : ''}<h1>${esc(n.title)}</h1>${n.content ? `<div class="intro">${fillAuthors(n.content, full)}</div>` : ''}</section>`; continue; }
+    let body = fillAuthors(n.content || '', full); let hi = 0;
     body = body.replace(/<h([23])(\s[^>]*)?>/g, (m0, lv, attrs = '') => (n.headings[hi] ? `<h${lv} id="h${n.id}-${hi++}"${attrs}>` : m0));
     if (matcher) body = markTerms(body, matcher);
     const node = { ...n, authorsNames: (n.editors || []).map((u) => names[u]).filter(Boolean) };

@@ -41,15 +41,20 @@ export function pageBox(s) {
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const META_FIELDS = [
   ['code', 'Código', 'UTI-POP-001'], ['version', 'Versão', '3.0'], ['elaborated', 'Elaboração', 'novembro/2026'],
-  ['next_review', 'Próxima revisão', 'novembro/2029'], ['authors', 'Autores', 'Dr. Fábio Bombarda e ...'], ['reviewers', 'Revisores', ''],
+  ['next_review', 'Próxima revisão', 'novembro/2029'], ['authors', 'Autores', 'Dr. Fábio Bombarda e ...'], ['editors', 'Editores', ''], ['reviewers', 'Revisores', ''],
 ];
+// campos que podem aparecer na linha impressa (cada um liga/desliga na prévia)
+export const LINE_FIELDS = [['version', 'Versão'], ['elaborated', 'Elaboração'], ['next_review', 'Próxima revisão'], ['authors', 'Autores'], ['editors', 'Editores'], ['reviewers', 'Revisores'], ['last_review', 'Última revisão (data e revisor)']];
+export const fmtDate = (d) => { if (!d) return ''; const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : d; };
+export function lastRevision(meta = {}) { const r = (meta.revisions || []).filter((x) => x.date || x.by); return r.length ? [...r].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).pop() : null; }
 export function metaLine(meta = {}, s) {
-  const fields = s?.meta?.fields || ['version', 'elaborated', 'next_review', 'authors', 'reviewers'];
+  const fields = s?.meta?.fields || ['version', 'elaborated', 'next_review', 'authors', 'editors', 'reviewers'];
   const out = [];
   for (const k of fields) {
-    const v = meta[k]; if (!v) continue;
+    if (k === 'last_review') { const r = lastRevision(meta); if (r) out.push(`Revisado${r.date ? ` em ${fmtDate(r.date)}` : ''}${r.by ? ` por ${r.by}` : ''}`); continue; }
+    const v = meta[k]; if (!v || typeof v !== 'string') continue;
     const plural = /\se\s|,/.test(v);
-    out.push(k === 'version' ? `Versão ${v}` : k === 'elaborated' ? `Elaboração: ${v}` : k === 'next_review' ? `Próxima revisão: ${v}` : k === 'authors' ? `${plural ? 'Autores' : 'Autor'}: ${v}` : `${plural ? 'Revisores' : 'Revisor'}: ${v}`);
+    out.push(k === 'version' ? `Versão ${v}` : k === 'elaborated' ? `Elaboração: ${v}` : k === 'next_review' ? `Próxima revisão: ${v}` : k === 'authors' ? `${plural ? 'Autores' : 'Autor'}: ${v}` : k === 'editors' ? `${plural ? 'Editores' : 'Editor'}: ${v}` : `${plural ? 'Revisores' : 'Revisor'}: ${v}`);
   }
   return out.join(' · ');
 }
