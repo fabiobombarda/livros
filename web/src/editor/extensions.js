@@ -2,7 +2,7 @@
 import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
-import { TextStyle, Color, FontSize, BackgroundColor } from '@tiptap/extension-text-style';
+import { TextStyle, Color, FontSize, FontFamily, BackgroundColor } from '@tiptap/extension-text-style';
 import { Highlight } from '@tiptap/extension-highlight';
 import TextAlign from '@tiptap/extension-text-align';
 import { Image } from '@tiptap/extension-image';
@@ -34,7 +34,7 @@ export const PageBreak = Node.create({
 export function buildExtensions() {
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3, 4] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener', target: '_blank' } } }),
-    BlockStyle, TextStyle, Color, FontSize, BackgroundColor, Highlight.configure({ multicolor: true }),
+    BlockStyle, TextStyle, Color, FontSize, FontFamily, BackgroundColor, Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Table.configure({ resizable: true, lastColumnResizable: false, cellMinWidth: 40 }), TableRow, Cell, Header,
     Image.configure({ inline: true, allowBase64: true }), Subscript, Superscript, PageBreak,

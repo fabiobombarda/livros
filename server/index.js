@@ -74,6 +74,7 @@ app.get('/api/me', auth, wrap((req) => ({ user: S.me(req.user) })));
 app.get('/api/users', auth, wrap((req) => S.listUsers(req.user)));
 app.post('/api/users', auth, wrap((req) => S.createUser(req.user, req.body || {}, A.hashPassword)));
 app.patch('/api/users/:id', auth, wrap((req) => S.updateUser(req.user, +req.params.id, req.body || {}, A.hashPassword)));
+app.get('/api/users/:id/changes', auth, wrap((req) => S.userChanges(req.user, +req.params.id, { before: req.query.before ? +req.query.before : null })));
 app.get('/api/tokens', auth, wrap((req) => { if (!req.user.is_admin) throw new S.HttpError(403, 'Só o administrador.'); return all('SELECT t.id, t.name, t.scope, t.created_at, t.last_used, t.revoked, u.name AS user_name, u.id AS user_id FROM api_tokens t JOIN users u ON u.id = t.user_id ORDER BY t.id DESC'); }));
 app.post('/api/tokens', auth, wrap((req) => {
   if (!req.user.is_admin) throw new S.HttpError(403, 'Só o administrador.');

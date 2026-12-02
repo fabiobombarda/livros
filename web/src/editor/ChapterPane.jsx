@@ -6,7 +6,7 @@ import Toolbar from './Toolbar.jsx';
 import RightPanel from './RightPanel.jsx';
 import { api, toast, when, debounce } from '../lib/api.jsx';
 import { Icon, Avatar, Modal } from '../components/ui.jsx';
-import { fontCss, pageBox, metaLine } from '../lib/book.js';
+import { fontCss, pageBox, metaLine, FORMATS } from '../lib/book.js';
 
 const SAVE_DELAY = 2000;
 
@@ -15,7 +15,10 @@ const ChapterPane = forwardRef(function ChapterPane({ book, nodeId, me, presence
   const [status, setStatus] = useState('idle'); // idle | dirty | saving | saved | error
   const [conflict, setConflict] = useState(null);
   const [remote, setRemote] = useState(null);
-  const [pageMode, setPageMode] = useState(false);
+  const [pageMode, setPageMode] = useState(() => localStorage.getItem('livros-pagemode') === '1');
+  const [zoom, setZoomState] = useState(() => +localStorage.getItem('livros-zoom') || 100);
+  const setZoom = (z) => { setZoomState(z); try { localStorage.setItem('livros-zoom', String(z)); } catch {} };
+  const togglePage = () => setPageMode((v) => { try { localStorage.setItem('livros-pagemode', v ? '0' : '1'); } catch {} return !v; });
   const [breaks, setBreaks] = useState([]);
   const [title, setTitle] = useState('');
   const [rightTab, setRightTab] = useState('notas');
@@ -158,14 +161,15 @@ const ChapterPane = forwardRef(function ChapterPane({ book, nodeId, me, presence
       <main className="ed-main">
         {canEdit ? (
           <Toolbar editor={editor} onImage={() => fileRef.current?.click()} onNote={() => { setShowRight(true); setRightTab('notas'); setTimeout(() => document.getElementById('nova-nota')?.focus(), 50); }}
-            pageMode={pageMode} onPageBreakToggle={() => setPageMode(!pageMode)} onIndexTerm={book.canManage ? addToIndex : null} />
+            pageMode={pageMode} onPageBreakToggle={togglePage} onIndexTerm={book.canManage ? addToIndex : null} bookFont={s.font} bookSize={s.fontSize || 12} zoom={zoom} onZoom={setZoom} />
         ) : (
-          <div className="toolbar"><span className="row muted" style={{ padding: '4px 6px' }}><Icon name="lock" size={15} /> Somente leitura — você pode ler este capítulo, mas não editá-lo.</span><span className="spacer" /><button className={`tb wide ${pageMode ? 'on' : ''}`} onClick={() => setPageMode(!pageMode)}><Icon name="file" size={16} /> Quebras</button></div>
+          <div className="toolbar"><span className="row muted" style={{ padding: '4px 6px' }}><Icon name="lock" size={15} /> Somente leitura — você pode ler este capítulo, mas não editá-lo.</span><span className="spacer" /><select className="tb-select" style={{ width: 76 }} aria-label="Zoom" value={zoom} onChange={(e) => setZoom(+e.target.value)}>{[50, 75, 90, 100, 110, 125, 150, 200].map((z) => <option key={z} value={z}>{z}%</option>)}</select><button className={`tb wide ${pageMode ? 'on' : ''}`} onClick={togglePage}><Icon name="file" size={16} /> Quebras</button></div>
         )}
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr" onChange={(e) => { const f = e.target.files[0]; if (f) uploadImage(f); e.target.value = ''; }} />
         <div className="row" style={{ padding: '6px 16px', background: 'var(--paper-2)', borderBottom: '1px solid var(--line)', fontSize: 12.5, minHeight: 36, flexWrap: 'wrap' }}>
           <span className={`row ${status === 'error' ? '' : 'muted'}`} style={{ color: status === 'error' ? 'var(--bad)' : undefined }}>{status === 'saving' ? <span className="spin" style={{ width: 12, height: 12 }} /> : status === 'saved' || status === 'idle' ? <Icon name="check" size={14} style={{ color: 'var(--ok)' }} /> : null}{statusText}</span>
           <span className="muted">· {node.word_count?.toLocaleString('pt-BR')} palavras</span>
+          <span className="muted hide-sm">· Página {s.format === 'custom' ? `${s.pageW}×${s.pageH} mm` : (FORMATS[s.format]?.name || 'A4')} · {String(s.fontSize || 12).replace('.', ',')} pt</span>
           {editingNow.length > 0 && <span className="row" style={{ color: 'var(--accent-2)' }}>· {editingNow.map((p) => <Avatar key={p.id} user={p} />)} {editingNow.map((p) => p.name.split(' ')[0]).join(', ')} {editingNow.length > 1 ? 'estão' : 'está'} editando agora</span>}
           <span className="spacer" />
           {canEdit && <button className="btn sm primary" onClick={() => setVerDlg(true)}><Icon name="check" size={15} /> Salvar versão</button>}
@@ -173,7 +177,7 @@ const ChapterPane = forwardRef(function ChapterPane({ book, nodeId, me, presence
         </div>
         {remote && <div className="banner warn" style={{ margin: '10px 16px 0' }}><Icon name="info" /> {remote.by} salvou este capítulo enquanto você editava. <span className="spacer" /><button className="btn sm" onClick={() => loadNode(true)}>Ver a versão dele (descarta a minha)</button><button className="btn sm" onClick={() => { setRemote(null); save({ explicit: false }); }}>Manter a minha</button></div>}
         <div className="ed-canvas">
-          <div className={`ed-page ${pageMode ? 'pagemode' : ''}`} style={{ ...bookVars, ...(pageMode ? { width: box.textW + mm2(box.mm.left) + mm2(box.mm.right), maxWidth: 'none', padding: `${mm2(box.mm.top)}px ${mm2(box.mm.right)}px ${mm2(box.mm.bottom)}px ${mm2(box.mm.left)}px` } : {}) }}>
+          <div className={`ed-page ${pageMode ? 'pagemode' : ''}`} style={{ ...bookVars, zoom: zoom / 100, ...(pageMode ? { width: box.textW + mm2(box.mm.left) + mm2(box.mm.right), maxWidth: 'none', padding: `${mm2(box.mm.top)}px ${mm2(box.mm.right)}px ${mm2(box.mm.bottom)}px ${mm2(box.mm.left)}px` } : {}) }}>
             <div className="ed-head" style={{ fontFamily: 'var(--book-font)', fontSize: 'var(--book-size)' }}>
               {band ? (
                 <div className="band"><div className="code" style={{ background: colors.code }}>{m.code}</div>

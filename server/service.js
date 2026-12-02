@@ -346,6 +346,20 @@ export function activity(user, { bookId = null, userId = null, limit = 200, befo
   return all(`SELECT a.*, u.name AS user_name, b.title AS book_title, n.title AS node_title FROM activity a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN books b ON b.id = a.book_id LEFT JOIN nodes n ON n.id = a.node_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY a.id DESC LIMIT ?`, ...p, Math.min(limit, 1000));
 }
 
+// Alterações feitas por uma pessoa (versões de capítulos), nos livros que quem pergunta organiza.
+export function userChanges(actor, userId, { limit = 100, before = null } = {}) {
+  const books = actor.is_admin ? null : all('SELECT id FROM books WHERE owner_id = ?', actor.id).map((b) => b.id);
+  if (!actor.is_admin && actor.id !== userId && !books.length) deny();
+  const w = ['v.author_id = ?']; const p = [userId];
+  if (books && actor.id !== userId) { w.push(`n.book_id IN (${books.map(() => '?').join(',') || 'NULL'})`); p.push(...books); }
+  if (before) { w.push('v.id < ?'); p.push(before); }
+  const rows = all(`SELECT v.id, v.node_id, v.rev, v.kind, v.label, v.word_count, v.created_at, v.updated_at, n.title AS chapter, n.book_id, b.title AS book,
+      (SELECT pv.word_count FROM versions pv WHERE pv.node_id = v.node_id AND pv.id < v.id ORDER BY pv.id DESC LIMIT 1) AS prev_words
+    FROM versions v JOIN nodes n ON n.id = v.node_id JOIN books b ON b.id = n.book_id WHERE ${w.join(' AND ')} ORDER BY v.id DESC LIMIT ?`, ...p, Math.min(limit, 500));
+  const notes = all(`SELECT x.id, x.node_id, x.body, x.created_at, n.title AS chapter, n.book_id, b.title AS book FROM notes x JOIN nodes n ON n.id = x.node_id JOIN books b ON b.id = n.book_id WHERE x.author_id = ?${books && actor.id !== userId ? ` AND n.book_id IN (${books.map(() => '?').join(',') || 'NULL'})` : ''} ORDER BY x.id DESC LIMIT 50`, userId, ...(books && actor.id !== userId ? books : []));
+  return { versions: rows.map((r) => ({ ...r, delta: r.prev_words == null ? null : r.word_count - r.prev_words })), notes };
+}
+
 // Livro inteiro para a prévia/exportação.
 // Só o organizador (ou administrador) gera a prévia completa e baixa o livro.
 export function fullBook(user, bookId) {

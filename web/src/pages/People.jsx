@@ -67,6 +67,7 @@ export default function People({ bookId = null }) {
                     </>}
                   </div>
                 </div>
+                <Changes user={u} />
                 {books.map((bl) => {
                   const b = details[bl.id]; if (!b) return null;
                   const role = roleIn(b, u.id);
@@ -121,6 +122,36 @@ export default function People({ bookId = null }) {
             <button className="btn primary" onClick={async () => { try { const n = await api.post('/api/users', dlg); toast('Participante criado'); setDlg(null); await load(); setSel(n.id); navigator.clipboard?.writeText(`Acesso à plataforma Livros\nEndereço: ${location.origin}\nE-mail: ${dlg.email}\nSenha: ${dlg.password}`).then(() => toast('Dados de acesso copiados para enviar')); } catch (e) { toast(e.message, 'bad'); } }}>Criar participante</button></div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+const KIND = { auto: 'Editou', save: 'Salvou versão', import: 'Importou', restore: 'Restaurou versão', create: 'Criou' };
+function Changes({ user }) {
+  const [d, setD] = useState(null); const [open, setOpen] = useState(true);
+  useEffect(() => { setD(null); api.get(`/api/users/${user.id}/changes`).then(setD).catch(() => setD({ versions: [], notes: [] })); }, [user.id]);
+  return (
+    <div className="card" style={{ padding: '18px 22px' }}>
+      <div className="row" style={{ marginBottom: open ? 12 : 0 }}>
+        <div className="grow"><div className="serif" style={{ fontSize: 18, fontWeight: 600 }}>Alterações feitas por {user.name.split(' ')[0]}</div>
+          <div className="muted small">{d ? `${d.versions.length} alterações em capítulos · ${d.notes.length} notas` : 'carregando…'} · clique para ver exatamente o que mudou</div></div>
+        <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? 'Recolher' : 'Mostrar'}</button>
+      </div>
+      {open && d && (d.versions.length === 0 ? <div className="muted small">Nenhuma alteração ainda.</div> : (
+        <div style={{ border: '1px solid var(--line)', borderRadius: 10, maxHeight: 380, overflow: 'auto' }}>
+          <table className="tbl"><thead><tr><th style={{ width: 130 }}>Quando</th><th>Capítulo</th><th style={{ width: 150 }}>O quê</th><th style={{ width: 90, textAlign: 'right' }}>Palavras</th><th style={{ width: 120 }} /></tr></thead><tbody>
+            {d.versions.map((v) => (
+              <tr key={v.id}>
+                <td className="muted">{when(v.updated_at || v.created_at)}</td>
+                <td><div style={{ fontWeight: 500 }}>{v.chapter}</div><div className="muted small">{v.book}</div></td>
+                <td>{v.label || KIND[v.kind] || 'Editou'}</td>
+                <td style={{ textAlign: 'right', color: v.delta > 0 ? 'var(--ok)' : v.delta < 0 ? 'var(--bad)' : 'var(--ink-3)' }}>{v.delta == null ? '—' : v.delta > 0 ? `+${v.delta}` : v.delta}</td>
+                <td><Link to={`/livro/${v.book_id}/capitulo/${v.node_id}/historico?v=${v.id}&cmp=prev`} className="btn sm">Ver o que mudou</Link></td>
+              </tr>
+            ))}
+          </tbody></table>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 // Barra de formatação estilo Word.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Icon } from '../components/ui.jsx';
+import { FONTS } from '../lib/book.js';
+
+const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36];
 
 const TEXT_COLORS = ['#1A1A1A', '#1F3A5F', '#2E7D8C', '#1E4620', '#6B1F12', '#5A4600', '#C2410C', '#6F6F6F', '#FFFFFF'];
 const FILL_COLORS = ['#1F3A5F', '#2E7D8C', '#E8F1F4', '#EEF4FB', '#E6F2E1', '#FFF2CC', '#FFF4E5', '#FBE5E1', '#F4F8F1', '#FFFFFF'];
@@ -23,7 +26,7 @@ const Swatches = ({ colors, onPick, none = 'Sem cor', onNone }) => (
   </div>
 );
 
-export default function Toolbar({ editor, onImage, onNote, onPageBreakToggle, pageMode, onIndexTerm }) {
+export default function Toolbar({ editor, onImage, onNote, onPageBreakToggle, pageMode, onIndexTerm, bookFont, bookSize, zoom, onZoom }) {
   const [, force] = useReducer((x) => x + 1, 0);
   useEffect(() => { if (!editor) return; editor.on('transaction', force); return () => editor.off('transaction', force); }, [editor]);
   if (!editor) return null;
@@ -45,6 +48,12 @@ export default function Toolbar({ editor, onImage, onNote, onPageBreakToggle, pa
       <span className="divider" />
       <select className="tb-select" aria-label="Estilo do parágrafo" value={block} onChange={(e) => { const v = e.target.value; if (v === 'p') c().setParagraph().run(); else c().setHeading({ level: +v[1] }).run(); }}>
         <option value="p">Texto normal</option><option value="h1">Título 1</option><option value="h2">Título 2</option><option value="h3">Título 3</option><option value="h4">Título 4</option>
+      </select>
+      <select className="tb-select" style={{ width: 150 }} aria-label="Fonte" title="Fonte do trecho selecionado" value={Object.keys(FONTS).find((k) => FONTS[k].css === editor.getAttributes('textStyle').fontFamily) || ''} onChange={(e) => { const v = e.target.value; if (!v) c().unsetFontFamily().run(); else c().setFontFamily(FONTS[v].css).run(); }}>
+        <option value="">Fonte do livro ({bookFont})</option>{Object.keys(FONTS).map((k) => <option key={k} value={k}>{k}</option>)}
+      </select>
+      <select className="tb-select" style={{ width: 78 }} aria-label="Tamanho da fonte" title="Tamanho do trecho selecionado (pt)" value={(editor.getAttributes('textStyle').fontSize || '').replace('pt', '')} onChange={(e) => { const v = e.target.value; if (!v) c().unsetFontSize().run(); else c().setFontSize(`${v}pt`).run(); }}>
+        <option value="">{String(bookSize).replace('.', ',')} pt</option>{SIZES.map((v) => <option key={v} value={v}>{String(v).replace('.', ',')}</option>)}
       </select>
       <span className="divider" />
       <B label="Negrito (Ctrl+B)" run={() => c().toggleBold().run()} active={editor.isActive('bold')}><b style={{ fontSize: 15 }}>B</b></B>
@@ -93,6 +102,7 @@ export default function Toolbar({ editor, onImage, onNote, onPageBreakToggle, pa
       <B name="clear" label="Limpar formatação" run={() => c().unsetAllMarks().clearNodes().run()} />
       <span className="spacer" />
       {onIndexTerm && <B name="hash" label="Adicionar seleção ao índice remissivo" run={onIndexTerm} />}
+      <select className="tb-select" style={{ width: 76 }} aria-label="Zoom" title="Zoom da página" value={zoom} onChange={(e) => onZoom(+e.target.value)}>{[50, 75, 90, 100, 110, 125, 150, 200].map((z) => <option key={z} value={z}>{z}%</option>)}</select>
       <button type="button" className={`tb wide ${pageMode ? 'on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={onPageBreakToggle} title="Mostrar o capítulo no tamanho da página do livro, com as quebras de página"><Icon name="file" size={16} /> Quebras</button>
       {onNote && <button type="button" className="tb wide note" onMouseDown={(e) => e.preventDefault()} onClick={onNote}><Icon name="note" size={16} /> Nota na margem</button>}
     </div>

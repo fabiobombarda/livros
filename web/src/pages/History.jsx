@@ -12,6 +12,7 @@ export default function History({ bookId, nodeId }) {
   const path = usePath();
   const [book, setBook] = useState(null); const [node, setNode] = useState(null); const [vs, setVs] = useState(null);
   const [sel, setSel] = useState(null); const [ver, setVer] = useState(null); const [mode, setMode] = useState('diff');
+  const [cmp, setCmp] = useState(() => new URLSearchParams(location.search).get('cmp') === 'prev' ? 'prev' : 'current'); const [prev, setPrev] = useState(null);
   const load = async () => {
     const [b, n, v] = await Promise.all([api.get(`/api/books/${bookId}`), api.get(`/api/nodes/${nodeId}`), api.get(`/api/nodes/${nodeId}/versions`)]);
     setBook(b); setNode(n); setVs(v);
@@ -19,9 +20,14 @@ export default function History({ bookId, nodeId }) {
   };
   useEffect(() => { load().catch((e) => toast(e.message, 'bad')); }, [bookId, nodeId]);
   useEffect(() => { if (sel) api.get(`/api/versions/${sel}`).then(setVer); }, [sel]);
-  const diff = useMemo(() => (ver && node && mode === 'diff' ? htmlDiff(ver.content, node.content) : null), [ver, node, mode]);
+  useEffect(() => { setPrev(null); if (!vs || !sel) return; const i = vs.findIndex((v) => v.id === sel); const p = vs[i + 1]; if (p) api.get(`/api/versions/${p.id}`).then(setPrev); }, [vs, sel]);
+  const diff = useMemo(() => {
+    if (!ver || !node || mode !== 'diff') return null;
+    if (cmp === 'prev') return prev ? htmlDiff(prev.content, ver.content) : { html: ver.content, added: 0, removed: 0 };
+    return htmlDiff(ver.content, node.content);
+  }, [ver, node, mode, cmp, prev]);
   if (!vs || !node || !book) return <Spinner />;
-  const cur = vs[0]; const isCur = ver && cur && ver.id === cur.id;
+  const cur = vs[0]; const isCur = cmp === 'current' && ver && cur && ver.id === cur.id;
   const restore = async () => { if (!window.confirm('Trazer esta versão de volta como a versão atual? A versão atual continua guardada no histórico.')) return; try { await api.post(`/api/versions/${ver.id}/restore`); toast('Versão restaurada'); navigate(`/livro/${bookId}/capitulo/${nodeId}`); } catch (e) { toast(e.message, 'bad'); } };
   const del = async () => { if (!window.confirm('Apagar esta versão do histórico? Isto não pode ser desfeito.')) return; try { await api.del(`/api/versions/${ver.id}`); toast('Versão apagada'); await load(); } catch (e) { toast(e.message, 'bad'); } };
   const s = book.settings;
@@ -50,12 +56,13 @@ export default function History({ bookId, nodeId }) {
         </aside>
         <main className="ed-main">
           <div className="toolbar" style={{ gap: 10, padding: '10px 16px' }}>
-            {ver && <span style={{ fontSize: 14 }}>{isCur ? <>Versão <b>atual</b></> : <>Comparando a versão de <b>{when(ver.created_at)}</b> ({ver.author}) com a <b>atual</b></>}</span>}
+            <div className="seg"><button className={cmp === 'prev' ? 'on' : ''} onClick={() => setCmp('prev')}>O que esta versão mudou</button><button className={cmp === 'current' ? 'on' : ''} onClick={() => setCmp('current')}>Comparar com a atual</button></div>
+            {ver && <span style={{ fontSize: 14 }}>{cmp === 'prev' ? <><b>{ver.author}</b> · {when(ver.updated_at || ver.created_at)}{!prev && vs.findIndex((v) => v.id === sel) === vs.length - 1 ? ' · primeira versão' : ''}</> : isCur ? <>Versão <b>atual</b></> : <>Versão de <b>{when(ver.created_at)}</b> ({ver.author}) × <b>atual</b></>}</span>}
             {!isCur && <div className="seg"><button className={mode === 'diff' ? 'on' : ''} onClick={() => setMode('diff')}>Diferenças</button><button className={mode === 'only' ? 'on' : ''} onClick={() => setMode('only')}>Só esta versão</button></div>}
             {diff && !diff.tooBig && <span className="row small"><span style={{ background: '#D9F0E1', color: '#145A32', padding: '1px 6px', borderRadius: 3 }}>+{diff.added} incluídas</span><span style={{ background: '#FBE0DC', color: '#8E2B1E', padding: '1px 6px', borderRadius: 3, textDecoration: 'line-through' }}>−{diff.removed} removidas</span></span>}
             <span className="spacer" />
-            {!isCur && node.canEdit && <button className="btn primary sm" onClick={restore}><Icon name="restore" size={15} /> Restaurar como atual</button>}
-            {!isCur && book.canManage && <button className="btn danger sm" onClick={del}><Icon name="trash" size={15} /> Apagar versão</button>}
+            {ver && ver.id !== vs[0]?.id && node.canEdit && <button className="btn primary sm" onClick={restore}><Icon name="restore" size={15} /> Restaurar como atual</button>}
+            {ver && ver.id !== vs[0]?.id && book.canManage && <button className="btn danger sm" onClick={del}><Icon name="trash" size={15} /> Apagar versão</button>}
           </div>
           <div className="ed-canvas">
             <div className="ed-page" style={{ '--book-font': fontCss(s.font), '--book-size': `${s.fontSize || 11}pt`, '--book-lh': s.lineHeight || 1.45 }}>
