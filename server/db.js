@@ -144,6 +144,13 @@ CREATE INDEX IF NOT EXISTS activity_time ON activity(id DESC);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 `);
 
+// migrações simples (colunas novas em bancos já existentes)
+const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+if (!cols('users').includes('title')) db.exec(`ALTER TABLE users ADD COLUMN title TEXT`);
+if (!cols('users').includes('specialty')) db.exec(`ALTER TABLE users ADD COLUMN specialty TEXT`);
+if (!cols('book_members').includes('func')) db.exec(`ALTER TABLE book_members ADD COLUMN func TEXT`);
+if (!cols('books').includes('owner_func')) db.exec(`ALTER TABLE books ADD COLUMN owner_func TEXT`);
+
 export const one = (sql, ...p) => db.prepare(sql).get(...p);
 export const all = (sql, ...p) => db.prepare(sql).all(...p);
 export const run = (sql, ...p) => db.prepare(sql).run(...p);

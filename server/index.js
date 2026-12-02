@@ -95,6 +95,7 @@ app.patch('/api/books/:id', auth, wrap((req) => S.updateBook(req.user, +req.para
 app.delete('/api/books/:id', auth, wrap((req) => S.deleteBook(req.user, +req.params.id)));
 app.get('/api/books/:id/full', auth, wrap((req) => S.fullBook(req.user, +req.params.id)));
 app.put('/api/books/:id/members/:uid', auth, wrap((req) => S.setMember(req.user, +req.params.id, +req.params.uid, req.body?.role)));
+app.put('/api/books/:id/members/:uid/func', auth, wrap((req) => S.setMemberFunc(req.user, +req.params.id, +req.params.uid, req.body?.func)));
 app.put('/api/books/:id/members/:uid/chapters', auth, wrap((req) => S.setUserChapters(req.user, +req.params.id, +req.params.uid, req.body?.nodeIds || [])));
 app.post('/api/books/:id/nodes', auth, wrap((req) => S.createNode(req.user, +req.params.id, req.body || {})));
 app.put('/api/books/:id/order', auth, wrap((req) => S.reorder(req.user, +req.params.id, req.body?.order || [])));

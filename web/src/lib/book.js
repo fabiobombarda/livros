@@ -59,7 +59,9 @@ export function metaLine(meta = {}, s) {
   return out.join(' · ');
 }
 export function chapterHeaderHtml(node, s) {
-  const m = node.meta || {}; const showBand = s.meta?.band !== false && !m.hide_band && m.code; const showMeta = s.meta?.show !== false && !m.hide_meta;
+  const m = node.meta || {};
+  if (m.hide_title) return `<span id="n${node.id}"></span>`; // capa/abertura: sem título impresso
+  const showBand = s.meta?.band !== false && !m.hide_band && m.code; const showMeta = s.meta?.show !== false && !m.hide_meta;
   const c = s.bandColors || { code: '#2E7D8C', title: '#1F3A5F' };
   let h = showBand
     ? `<div class="ch-band"><div class="ch-code" style="background:${esc(c.code)}">${esc(m.code)}</div><div class="ch-ttl" style="background:${esc(c.title)}"><h1 class="ch-title" id="n${node.id}">${esc(node.title)}</h1></div></div>`
@@ -69,3 +71,7 @@ export function chapterHeaderHtml(node, s) {
   if (s.authorsLine && !line && node.authorsNames?.length) h += `<p class="ch-meta">${esc(node.authorsNames.join(' · '))}</p>`;
   return h;
 }
+
+export const TITLES = ['', 'Prof.', 'Prof. Dr.', 'Profa.', 'Profa. Dra.', 'Dr.', 'Dra.', 'Ft.', 'Fta.', 'Enf.', 'Nutr.', 'Farm.', 'Psic.', 'Fono.', 'TO', 'Me.', 'Ma.'];
+export const FUNCS = ['Autor', 'Autora', 'Coautor', 'Coautora', 'Editor', 'Editora', 'Revisor', 'Revisora', 'Colaborador', 'Colaboradora', 'Organizador', 'Organizadora'];
+export const fullName = (u) => { if (!u) return ''; const t = (u.title || '').trim(); return t && !u.name.toLowerCase().startsWith(t.toLowerCase()) ? `${t} ${u.name}` : u.name; };

@@ -1,5 +1,5 @@
 // Monta o documento paginado do livro (renderizado num iframe com Paged.js).
-import { pageBox, fontCss, chapterHeaderHtml } from './book.js';
+import { pageBox, fontCss, chapterHeaderHtml, fullName } from './book.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cssStr = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -23,7 +23,6 @@ export function bookCss(book, s) {
 @page cover { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } @bottom-center { content: none; } }
 @page front { @top-left { content: none; } @top-right { content: none; } }
 @page part { @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
-@page chapterfirst { @top-left { content: none; } @top-right { content: none; } }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; font-family: ${fontCss(s.font)}; font-size: ${s.fontSize || 11}pt; line-height: ${s.lineHeight || 1.45}; color: #1A1A1A; hyphens: auto; }
 .cover { page: cover; height: ${f.h}mm; background: #1B2230; color: #F4F3EF; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 18mm 16mm; box-sizing: border-box; }
@@ -42,8 +41,7 @@ body { margin: 0; font-family: ${fontCss(s.font)}; font-size: ${s.fontSize || 11
 .part-page { page: part; break-before: ${s.oddStart ? 'right' : 'page'}; display: flex; flex-direction: column; justify-content: center; min-height: ${f.h - M.top - M.bottom - 10}mm; text-align: center; }
 .part-page .lbl { font: 600 9pt 'Inter', sans-serif; letter-spacing: .14em; color: #C2410C; text-transform: uppercase; }
 .part-page h1 { font-size: 24pt; margin: 4mm 0; color: #1B2230; } .part-page .intro { font-size: .95em; color: #3E4856; max-width: 80%; margin: 0 auto; }
-.chapter { ${s.chapterNewPage !== false ? `break-before: ${s.oddStart ? 'right' : 'page'}; page: chapterfirst;` : 'margin-top: 10mm;'} }
-.chapter-body { page: auto; }
+.chapter { ${s.chapterNewPage !== false ? `break-before: ${s.oddStart ? 'right' : 'page'};` : 'margin-top: 10mm;'} }
 h1.ch-title { string-set: chapter content(text); font-size: 1.55em; line-height: 1.15; color: #1F3A5F; margin: 0 0 2mm; break-after: avoid; }
 .ch-band { display: flex; margin-bottom: 2mm; break-inside: avoid; } .ch-code { flex: 0 0 22%; color: #fff; font: 700 .85em 'Inter', sans-serif; display: flex; align-items: center; justify-content: center; padding: 2mm; text-align: center; }
 .ch-ttl { flex: 1 1 auto; padding: 2mm 3mm; display: flex; align-items: center; } .ch-ttl h1.ch-title { color: #fff; margin: 0; font-size: 1.35em; }
@@ -52,14 +50,11 @@ p { margin: 0 0 .55em; orphans: 2; widows: 2; } h2 { font-size: 1.12em; color: #
 ul, ol { margin: 0 0 .6em; padding-left: 1.4em; } li > p { margin: 0 0 .15em; }
 table { border-collapse: collapse; width: 100%; max-width: 100%; margin: .3em 0 .5em; table-layout: fixed; }
 td, th { padding: .9mm 1.6mm; vertical-align: top; border: .5pt solid #D4D9DE; text-align: left; font-weight: inherit; } td p, th p { margin: 0 0 .1em; }
-img { max-width: 100%; height: auto; max-height: ${Math.round((f.h - M.top - M.bottom - 16) * 0.95)}mm; object-fit: contain; } a { color: #1F5FA8; } blockquote { margin: .6em 0; padding: .2em .9em; border-left: 2pt solid #E7C3AE; color: #3E4856; }
-.page-break { break-after: page; height: 0; } mark { padding: 0 .3mm; }
+img { max-width: 100%; height: auto; max-height: ${Math.round(f.h - M.top - M.bottom - 30)}mm; object-fit: contain; vertical-align: top; } a { color: #1F5FA8; } blockquote { margin: .6em 0; padding: .2em .9em; border-left: 2pt solid #E7C3AE; color: #3E4856; }
+.page-break { break-after: page; height: 0; }
+.chapter-body > p:first-child, .ch-meta + .chapter-body > p:first-child { margin-top: 0 !important; } mark { padding: 0 .3mm; }
 .index { break-before: page; page: front; } .index .cols { columns: 2; column-gap: 7mm; font-size: .86em; }
 .index .ix-l { font: 700 10pt 'Inter', sans-serif; color: #C2410C; margin: 3mm 0 1mm; break-after: avoid; } .index .ix-e { margin: 0 0 .5mm; padding-left: 3mm; text-indent: -3mm; } .index .ix-e b { font-weight: 600; } .index .ix-p { color: #3E4856; font-variant-numeric: tabular-nums; }
-@media screen { body { background: #ECEAE4; } .pagedjs_pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 4px; padding: 28px 12px 80px; }
-  .pagedjs_page { background: #fff; box-shadow: 0 1px 2px rgba(27,34,48,.08), 0 10px 26px -10px rgba(27,34,48,.3); }
-  .pagedjs_left_page { margin-left: 18px; } .pagedjs_first_page { margin-left: calc(var(--pagedjs-width) + 22px); } }
-@media print { body { background: none; } }
 `;
 }
 
@@ -103,7 +98,8 @@ export function authorsListHtml(full, contextText = '') {
   const ctx = norm(contextText.replace(/<[^>]+>/g, ' '));
   const people = [full.owner, ...full.members].filter((u, i, a) => u && !u.is_bot && a.findIndex((x) => x.id === u.id) === i)
     .filter((u) => !ctx.includes(norm(u.name))).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  return people.map((u) => `<p style="text-align:center;margin:0 0 2pt"><strong><span style="font-size:13pt">${esc(u.name)}</span></strong></p>`).join('');
+  return people.map((u) => { const sub = [u.specialty, u.func].filter(Boolean).join(' · ');
+    return `<p style="text-align:center;margin:0 0 ${sub ? '0' : '4pt'}"><strong><span style="font-size:13pt">${esc(fullName(u))}</span></strong></p>${sub ? `<p style="text-align:center;margin:0 0 5pt"><span style="font-size:9.5pt;color:#5B6573">${esc(sub)}</span></p>` : ''}`; }).join('');
 }
 const fillAuthors = (html, full) => html.replace(/<div[^>]*data-type="authors-list"[^>]*>\s*<\/div>/g, (m, off) => authorsListHtml(full, html.slice(0, off)));
 
@@ -113,17 +109,20 @@ export function buildBookHtml(full, s, { scope = 'all', withIndex = false, index
   if (scope !== 'all') { const id = +scope; const n = nodes.find((x) => x.id === id); pick = n?.kind === 'part' ? nodes.filter((x) => x.id === id || x.parent_id === id) : nodes.filter((x) => x.id === id); }
   const matcher = withIndex ? buildMatcher(full.terms || []) : null;
   let h = '';
+  let tocHtml = '';
   if (scope === 'all') {
     const org = full.owner?.name;
-    h += `<section class="cover">${ORBIT}<div class="rule"></div><h1>${esc(full.title)}</h1>${full.subtitle ? `<p class="sub">${esc(full.subtitle)}</p>` : ''}<p class="by">${esc(org || '')}</p></section>`;
+    if (s.cover !== false) h += `<section class="cover">${ORBIT}<div class="rule"></div><h1>${esc(full.title)}</h1>${full.subtitle ? `<p class="sub">${esc(full.subtitle)}</p>` : ''}<p class="by">${esc(org || '')}</p></section>`;
     if (s.toc !== false) {
-      h += '<section class="front toc"><h1>Sumário</h1><ol>';
+      tocHtml += '<section class="front toc"><h1>Sumário</h1><ol>';
       for (const n of nodes) {
-        if (n.kind === 'part') h += `<li class="t-part">${esc(n.label ? n.label + ' · ' : '')}${esc(n.title)}</li>`;
-        else { h += `<li class="t-ch"><a href="#n${n.id}"><span>${esc(n.title)}</span><span class="d"></span></a></li>`; if ((s.tocDepth || 2) >= 2) n.headings.forEach((x, i) => { if (x.level <= (s.tocDepth || 2)) h += `<li class="t-h${x.level}"><a href="#h${n.id}-${i}"><span>${esc(x.text)}</span><span class="d"></span></a></li>`; }); }
+        if (n.kind === 'part') tocHtml += `<li class="t-part">${esc(n.label ? n.label + ' · ' : '')}${esc(n.title)}</li>`;
+        else if (n.meta?.hide_title) continue;
+        else { tocHtml += `<li class="t-ch"><a href="#n${n.id}"><span>${esc(n.title)}</span><span class="d"></span></a></li>`; if ((s.tocDepth || 2) >= 2) n.headings.forEach((x, i) => { if (x.level <= (s.tocDepth || 2)) tocHtml += `<li class="t-h${x.level}"><a href="#h${n.id}-${i}"><span>${esc(x.text)}</span><span class="d"></span></a></li>`; }); }
       }
-      h += '</ol></section>';
+      tocHtml += '</ol></section>';
     }
+    if (s.tocPosition !== 'afterFirst') { h += tocHtml; tocHtml = ''; }
   }
   for (const n of pick) {
     if (n.kind === 'part') { h += `<section class="part-page" id="n${n.id}">${n.label ? `<div class="lbl">${esc(n.label)}</div>` : ''}<h1>${esc(n.title)}</h1>${n.content ? `<div class="intro">${fillAuthors(n.content, full)}</div>` : ''}</section>`; continue; }
@@ -131,11 +130,15 @@ export function buildBookHtml(full, s, { scope = 'all', withIndex = false, index
     body = body.replace(/<h([23])(\s[^>]*)?>/g, (m0, lv, attrs = '') => (n.headings[hi] ? `<h${lv} id="h${n.id}-${hi++}"${attrs}>` : m0));
     if (matcher) body = markTerms(body, matcher);
     const node = { ...n, authorsNames: (n.editors || []).map((u) => names[u]).filter(Boolean) };
-    h += `<section class="chapter">${chapterHeaderHtml(node, s)}<div class="chapter-body">${body}</div></section>`;
+    h += `<section class="chapter${n.meta?.hide_title ? ' no-title' : ''}">${chapterHeaderHtml(node, s)}<div class="chapter-body">${body}</div></section>`;
+    if (tocHtml) { h += tocHtml; tocHtml = ''; } // sumário logo depois da abertura (como no Word)
   }
   if (withIndex && indexPages) h += indexHtml(full.terms || [], indexPages, s.index?.title);
-  return h;
+  // a primeira seção não força página nova (evita página em branco no início)
+  return h.replace(/<section class="(chapter|part-page|front toc)/, '<section style="break-before:auto" class="$1');
 }
+
+const SCREEN_CSS = '@media screen { body { background: #ECEAE4; } .pagedjs_pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 4px; padding: 28px 12px 80px; }   .pagedjs_page { background: #fff; box-shadow: 0 1px 2px rgba(27,34,48,.08), 0 10px 26px -10px rgba(27,34,48,.3); }   .pagedjs_left_page { margin-left: 18px; } .pagedjs_first_page { margin-left: calc(var(--pagedjs-width) + 22px); } }';
 
 export function iframeDoc(full, s, bodyHtml, { pass }) {
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(full.title)}</title>
@@ -144,6 +147,7 @@ export function iframeDoc(full, s, bodyHtml, { pass }) {
 window.PagedConfig = { auto: true,
   before: async () => { await document.fonts.ready; let n = 0; class P extends Paged.Handler { afterPageLayout() { n++; if (n % 5 === 0) parent.postMessage({ type: 'paged-progress', pages: n }, '*'); } } Paged.registerHandlers(P); },
   after: (flow) => {
+    const st = document.createElement('style'); st.textContent = ${JSON.stringify(SCREEN_CSS)}; document.head.appendChild(st);
     const ix = {}; if (${pass === 1 ? 'true' : 'false'}) document.querySelectorAll('.ix').forEach((el) => { const p = el.closest('.pagedjs_page'); if (!p) return; const num = +p.dataset.pageNumber; (ix[el.dataset.ix] ||= []).push(num); });
     parent.postMessage({ type: 'paged-done', pages: flow.total, pass: ${pass}, ix }, '*');
   } };

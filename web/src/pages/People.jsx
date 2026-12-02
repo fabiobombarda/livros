@@ -5,6 +5,7 @@ import { useMe } from '../App.jsx';
 import { Icon, Avatar, Modal, Spinner } from '../components/ui.jsx';
 import { AppHeader } from '../components/Header.jsx';
 import '../editor/editor.css';
+import { TITLES, FUNCS, fullName } from '../lib/book.js';
 
 const ROLES = [['none', 'Não participa'], ['viewer', 'Só visualiza'], ['editor_some', 'Edita capítulos escolhidos'], ['editor_all', 'Edita o livro todo']];
 const genPass = () => { const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = crypto.getRandomValues(new Uint32Array(12)); return [...r].map((x) => a[x % a.length]).join(''); };
@@ -51,7 +52,7 @@ export default function People({ bookId = null }) {
               {list.map((x) => (
                 <button key={x.id} onClick={() => setSel(x.id)} className="tree-ch" style={{ margin: 0, width: '100%', minHeight: 52, ...(x.id === sel ? { background: 'var(--accent-soft)', boxShadow: 'inset 3px 0 0 var(--accent)' } : {}) }}>
                   <Avatar user={x} size="lg" />
-                  <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{x.name}</span><span className="muted small">{x.is_bot ? 'Assistente de IA' : x.is_admin ? 'Administrador' : x.active === false ? 'Acesso bloqueado' : book ? ROLE[roleIn(book, x.id)] || 'Não participa' : x.email}</span></span>
+                  <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{fullName(x)}</span><span className="muted small">{x.is_bot ? 'Assistente de IA' : x.is_admin ? 'Administrador' : x.active === false ? 'Acesso bloqueado' : book ? ROLE[roleIn(book, x.id)] || 'Não participa' : x.email}</span></span>
                 </button>
               ))}
             </section>
@@ -60,7 +61,7 @@ export default function People({ bookId = null }) {
                 <div className="card" style={{ padding: '20px 24px' }}>
                   <div className="row wrap" style={{ gap: 14 }}>
                     <Avatar user={u} size="lg" />
-                    <div className="grow"><div className="serif" style={{ fontSize: 24, fontWeight: 700 }}>{u.name}</div><div className="muted small">{u.email || ''}{u.last_login ? ` · último acesso ${when(u.last_login)}` : u.is_bot ? ' · entra pelos conectores' : ' · nunca entrou'}</div></div>
+                    <div className="grow"><div className="serif" style={{ fontSize: 24, fontWeight: 700 }}>{fullName(u)}</div><div className="muted small">{u.specialty ? `${u.specialty} · ` : ''}{u.email || ''}{u.last_login ? ` · último acesso ${when(u.last_login)}` : u.is_bot ? ' · entra pelos conectores' : ' · nunca entrou'}</div></div>
                     {me.is_admin && !u.is_bot && u.id !== me.id && <>
                       <button className="btn" onClick={async () => { const p = window.prompt(`Nova senha para ${u.name} (mínimo 8 caracteres):`, genPass()); if (!p) return; try { await api.patch(`/api/users/${u.id}`, { password: p }); toast('Senha redefinida. Envie a nova senha à pessoa.'); } catch (e) { toast(e.message, 'bad'); } }}><Icon name="key" /> Redefinir senha</button>
                       <button className={`btn ${u.active ? 'danger' : ''}`} onClick={async () => { try { await api.patch(`/api/users/${u.id}`, { active: !u.active }); load(); } catch (e) { toast(e.message, 'bad'); } }}>{u.active ? 'Bloquear acesso' : 'Reativar acesso'}</button>
@@ -68,6 +69,7 @@ export default function People({ bookId = null }) {
                   </div>
                 </div>
                 <Changes user={u} />
+                {me.is_admin && !u.is_bot && <Identity key={u.id} u={u} onSaved={load} />}
                 {books.map((bl) => {
                   const b = details[bl.id]; if (!b) return null;
                   const role = roleIn(b, u.id);
@@ -77,6 +79,12 @@ export default function People({ bookId = null }) {
                         <div className="grow"><div className="serif" style={{ fontSize: 18, fontWeight: 600 }}>{b.title}</div><div className="muted small">{b.nodes.filter((n) => n.kind === 'chapter').length} capítulos</div></div>
                         {role === 'owner' ? <span className="chip accent">Organizador</span> : (
                           <div className="seg">{ROLES.map(([k, l]) => <button key={k} className={role === k ? 'on' : ''} onClick={() => setRole(b.id, u.id, k)}>{l}</button>)}</div>
+                        )}
+                        {role !== 'none' && !u.is_bot && (
+                          <label className="row small" style={{ gap: 6 }} title="Como esta pessoa aparece na lista de autores do livro">Função no livro
+                            <input className="input" list="funcs" style={{ width: 150, height: 34 }} defaultValue={(role === 'owner' ? b.owner.func : b.members.find((m) => m.id === u.id)?.func) || ''} placeholder="Autor, Revisora…"
+                              onBlur={async (e) => { try { await api.put(`/api/books/${b.id}/members/${u.id}/func`, { func: e.target.value }); setDetails({ ...details, [b.id]: await api.get(`/api/books/${b.id}`) }); toast('Função salva'); } catch (er) { toast(er.message, 'bad'); } }} />
+                          </label>
                         )}
                       </div>
                       {role === 'editor_some' && (
@@ -111,9 +119,12 @@ export default function People({ bookId = null }) {
         {tab === 'claude' && me.is_admin && <ClaudeAccess users={users} books={books} details={details} onChanged={load} setRole={setRole} />}
       </main>
 
+      <datalist id="funcs">{FUNCS.map((f) => <option key={f} value={f} />)}</datalist>
       {dlg && (
         <Modal onClose={() => setDlg(null)} label="Novo participante">
           <h2>Novo participante</h2>
+          <div className="row" style={{ alignItems: 'flex-end' }}><label className="field" style={{ width: 130 }}>Título<select className="select" value={dlg.title || ''} onChange={(e) => setDlg({ ...dlg, title: e.target.value })}>{TITLES.map((x) => <option key={x} value={x}>{x || '—'}</option>)}</select></label>
+          <label className="field grow">Especialidade / área<input className="input" value={dlg.specialty || ''} onChange={(e) => setDlg({ ...dlg, specialty: e.target.value })} placeholder="Medicina Intensiva" /></label></div>
           <label className="field">Nome<input className="input" autoFocus value={dlg.name} onChange={(e) => setDlg({ ...dlg, name: e.target.value })} placeholder="Dra. Ana Ribeiro" /></label>
           <label className="field">E-mail (é o login)<input className="input" type="email" value={dlg.email} onChange={(e) => setDlg({ ...dlg, email: e.target.value })} /></label>
           <label className="field">Senha inicial<div className="row"><input className="input" value={dlg.password} onChange={(e) => setDlg({ ...dlg, password: e.target.value })} /><button className="btn" onClick={() => setDlg({ ...dlg, password: genPass() })}>Gerar</button></div></label>
@@ -122,6 +133,22 @@ export default function People({ bookId = null }) {
             <button className="btn primary" onClick={async () => { try { const n = await api.post('/api/users', dlg); toast('Participante criado'); setDlg(null); await load(); setSel(n.id); navigator.clipboard?.writeText(`Acesso à plataforma Livros\nEndereço: ${location.origin}\nE-mail: ${dlg.email}\nSenha: ${dlg.password}`).then(() => toast('Dados de acesso copiados para enviar')); } catch (e) { toast(e.message, 'bad'); } }}>Criar participante</button></div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+function Identity({ u, onSaved }) {
+  const [t, setT] = useState(u.title || ''); const [sp, setSp] = useState(u.specialty || ''); const [nm, setNm] = useState(u.name);
+  const dirty = t !== (u.title || '') || sp !== (u.specialty || '') || nm !== u.name;
+  return (
+    <div className="card" style={{ padding: '16px 22px' }}>
+      <div className="row wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
+        <label className="field" style={{ width: 130 }}>Título<select className="select" value={t} onChange={(e) => setT(e.target.value)}>{TITLES.map((x) => <option key={x} value={x}>{x || '—'}</option>)}</select></label>
+        <label className="field grow" style={{ minWidth: 200 }}>Nome<input className="input" value={nm} onChange={(e) => setNm(e.target.value)} /></label>
+        <label className="field grow" style={{ minWidth: 200 }}>Especialidade / área<input className="input" value={sp} onChange={(e) => setSp(e.target.value)} placeholder="Medicina Intensiva, Infectologia…" /></label>
+        <button className="btn primary" disabled={!dirty || !nm.trim()} onClick={async () => { try { await api.patch(`/api/users/${u.id}`, { title: t, specialty: sp, name: nm }); toast('Identificação salva'); onSaved(); } catch (e) { toast(e.message, 'bad'); } }}>Salvar</button>
+      </div>
+      <div className="muted small" style={{ marginTop: 8 }}>Aparece assim no livro: <b>{fullName({ ...u, title: t, name: nm })}</b>{sp ? ` — ${sp}` : ''}</div>
     </div>
   );
 }

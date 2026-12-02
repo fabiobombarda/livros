@@ -31,7 +31,7 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
         if (page) { // mesma página e fonte do Word; tamanho de letra começa em 12 (ajustável)
           const isA4 = Math.abs(page.w - 210) < 2 && Math.abs(page.h - 297) < 2;
           const word = { format: isA4 ? 'a4' : 'custom', pageW: page.w, pageH: page.h, margins: 'custom', marginsMm: page.margins, font: fontFromWord(page.font), fontSize: page.size || 11, lineHeight: 1.2 };
-          await api.patch(`/api/books/${target.id}`, { settings: { ...word, fontSize: 12, wordLayout: word } }).catch(() => {});
+          await api.patch(`/api/books/${target.id}`, { settings: { ...word, fontSize: 12, wordLayout: word, cover: false, tocPosition: 'afterFirst' } }).catch(() => {});
         }
       }
       setBusy('Gravando capítulos…');

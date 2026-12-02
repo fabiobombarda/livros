@@ -7,6 +7,7 @@ function frag(html) { const { document } = parseHTML(`<!doctype html><html><body
 
 export function extractMeta(item) {
   if (item.kind !== 'chapter') return { ...item, meta: {} };
+  if (item.title === 'Abertura') return { ...item, meta: { hide_title: true } };
   const body = frag(item.html); const meta = {};
   const first = elKids(body).slice(0, 3).find((el) => el.tagName === 'TABLE');
   if (first) {

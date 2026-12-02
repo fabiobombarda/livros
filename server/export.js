@@ -17,7 +17,8 @@ function inlineAssets(html) {
 function authorsList(b, ctx) {
   const norm = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); const c = norm(ctx.replace(/<[^>]+>/g, ' '));
   return [b.owner, ...b.members].filter((u, i, a) => u && !u.is_bot && a.findIndex((x) => x.id === u.id) === i).filter((u) => !c.includes(norm(u.name)))
-    .sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')).map((u) => `<p style="text-align:center"><strong><span style="font-size:13pt">${esc(u.name)}</span></strong></p>`).join('');
+    .sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')).map((u) => { const t = (u.title || '').trim(); const nm = t && !u.name.toLowerCase().startsWith(t.toLowerCase()) ? `${t} ${u.name}` : u.name; const sub = [u.specialty, u.func].filter(Boolean).join(' · ');
+      return `<p style="text-align:center"><strong><span style="font-size:13pt">${esc(nm)}</span></strong></p>${sub ? `<p style="text-align:center"><span style="font-size:9.5pt;color:#5B6573">${esc(sub)}</span></p>` : ''}`; }).join('');
 }
 const fill = (html, b) => html.replace(/<div[^>]*data-type="authors-list"[^>]*>\s*<\/div>/g, (m, off) => authorsList(b, html.slice(0, off)));
 

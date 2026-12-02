@@ -112,6 +112,7 @@ function Data({ book, node, onSaveMeta, onChanged }) {
         </div>
       )}
       <div className="panel-title" style={{ marginTop: 6 }}>Neste capítulo</div>
+      <label className="check"><input type="checkbox" checked={!!m.hide_title} disabled={!can} onChange={(e) => set('hide_title', e.target.checked)} /> Não imprimir o título (capa, abertura, créditos)</label>
       <label className="check"><input type="checkbox" checked={!!m.hide_band} disabled={!can} onChange={(e) => set('hide_band', e.target.checked)} /> Esconder a faixa colorida</label>
       <label className="check"><input type="checkbox" checked={!!m.hide_meta} disabled={!can} onChange={(e) => set('hide_meta', e.target.checked)} /> Esconder a linha de dados</label>
       {can && <button className="btn primary" onClick={() => onSaveMeta(m)}>Salvar dados</button>}

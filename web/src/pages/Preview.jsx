@@ -103,7 +103,9 @@ export default function Preview({ bookId }) {
               </section>
               <section className="col">
                 <div className="panel-title">Estrutura</div>
+                <label className="check"><input type="checkbox" checked={s.cover !== false} onChange={(e) => upd({ cover: e.target.checked })} /> Capa automática (desligue se o livro já tem capa própria)</label>
                 <label className="check"><input type="checkbox" checked={s.toc !== false} onChange={(e) => upd({ toc: e.target.checked })} /> Sumário automático</label>
+                {s.toc !== false && <div className="seg"><button className={s.tocPosition !== 'afterFirst' ? 'on' : ''} onClick={() => upd({ tocPosition: 'start' })}>Sumário no início</button><button className={s.tocPosition === 'afterFirst' ? 'on' : ''} onClick={() => upd({ tocPosition: 'afterFirst' })}>Depois da abertura</button></div>}
                 {s.toc !== false && <div className="seg"><button className={s.tocDepth === 1 ? 'on' : ''} onClick={() => upd({ tocDepth: 1 })}>Só capítulos</button><button className={s.tocDepth === 2 ? 'on' : ''} onClick={() => upd({ tocDepth: 2 })}>+ Títulos 2</button><button className={s.tocDepth === 3 ? 'on' : ''} onClick={() => upd({ tocDepth: 3 })}>+ Títulos 3</button></div>}
                 <label className="check"><input type="checkbox" checked={s.chapterNewPage !== false} onChange={(e) => upd({ chapterNewPage: e.target.checked })} /> Cada capítulo começa em página nova</label>
                 <label className="check"><input type="checkbox" checked={!!s.oddStart} onChange={(e) => upd({ oddStart: e.target.checked })} /> …sempre numa página ímpar</label>

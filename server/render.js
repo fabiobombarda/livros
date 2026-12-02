@@ -21,6 +21,7 @@ export function metaLine(meta = {}, settings) {
 
 export function chapterHeader(node, settings, { forWord = false } = {}) {
   const m = node.meta || {}; const s = settings || {};
+  if (m.hide_title) return '';
   const showBand = s.meta?.band !== false && !m.hide_band;
   const showMeta = s.meta?.show !== false && !m.hide_meta;
   const colors = s.bandColors || { code: '#2E7D8C', title: '#1F3A5F' };

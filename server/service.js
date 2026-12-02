@@ -42,15 +42,15 @@ export function canEditNode(user, node, role = bookRole(user, node.book_id)) {
 function nodeOr404(id) { const n = one('SELECT * FROM nodes WHERE id = ?', id); if (!n) notFound('Capítulo não encontrado.'); return n; }
 
 // ---------- usuários
-const pubUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, is_admin: !!u.is_admin, is_bot: !!u.is_bot, active: !!u.active, color: u.color, last_login: u.last_login, created_at: u.created_at });
+const pubUser = (u) => u && ({ id: u.id, name: u.name, title: u.title || '', specialty: u.specialty || '', email: u.email, is_admin: !!u.is_admin, is_bot: !!u.is_bot, active: !!u.active, color: u.color, last_login: u.last_login, created_at: u.created_at });
 export const me = (u) => pubUser(u);
 const PALETTE = ['#C2410C', '#1F3A5F', '#2E7D8C', '#5A4B8C', '#7A6A2E', '#8C3B5A', '#2E6FA8', '#4E7D3A'];
 export function listUsers(user) {
   const rows = all('SELECT * FROM users ORDER BY is_bot, name');
   if (user.is_admin) return rows.map(pubUser);
-  return rows.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, color: u.color, is_bot: !!u.is_bot }));
+  return rows.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, title: u.title || '', specialty: u.specialty || '', color: u.color, is_bot: !!u.is_bot }));
 }
-export function createUser(actor, { name, email, password, is_admin = false, is_bot = false }, hashPassword) {
+export function createUser(actor, { name, email, password, is_admin = false, is_bot = false, title = '', specialty = '' }, hashPassword) {
   if (!actor.is_admin) deny('Só o administrador cria participantes.');
   name = String(name || '').trim(); email = String(email || '').trim().toLowerCase();
   if (!name || !email) throw new HttpError(400, 'Nome e e-mail são obrigatórios.');
@@ -58,6 +58,7 @@ export function createUser(actor, { name, email, password, is_admin = false, is_
   if (one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Já existe alguém com este e-mail.');
   const n = one('SELECT COUNT(*) c FROM users').c;
   const r = run('INSERT INTO users (name, email, pass_hash, is_admin, is_bot, color) VALUES (?,?,?,?,?,?)', name, email, is_bot ? null : hashPassword(password), is_admin ? 1 : 0, is_bot ? 1 : 0, PALETTE[n % PALETTE.length]);
+  run('UPDATE users SET title = ?, specialty = ? WHERE id = ?', String(title || '').trim() || null, String(specialty || '').trim() || null, r.lastInsertRowid);
   log(actor.id, 'criou participante', { detail: `${name} <${email}>` });
   return pubUser(one('SELECT * FROM users WHERE id = ?', r.lastInsertRowid));
 }
@@ -66,6 +67,8 @@ export function updateUser(actor, id, patch, hashPassword) {
   const self = actor.id === u.id;
   if (!actor.is_admin && !self) deny();
   if (patch.name != null) run('UPDATE users SET name = ? WHERE id = ?', String(patch.name).trim(), id);
+  if (patch.title !== undefined) run('UPDATE users SET title = ? WHERE id = ?', String(patch.title || '').trim() || null, id);
+  if (patch.specialty !== undefined) run('UPDATE users SET specialty = ? WHERE id = ?', String(patch.specialty || '').trim() || null, id);
   if (patch.password != null) {
     if (String(patch.password).length < 8) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
     run('UPDATE users SET pass_hash = ? WHERE id = ?', hashPassword(patch.password), id);
@@ -104,8 +107,8 @@ export function getBook(user, id) {
   const nodes = all('SELECT id, parent_id, kind, label, title, position, meta, headings, word_count, rev, updated_at, updated_by FROM nodes WHERE book_id = ? ORDER BY position, id', id);
   const editorsRows = all('SELECT ce.node_id, ce.user_id FROM chapter_editors ce JOIN nodes n ON n.id = ce.node_id WHERE n.book_id = ?', id);
   const editors = {}; for (const r of editorsRows) (editors[r.node_id] ||= []).push(r.user_id);
-  const members = all(`SELECT u.id, u.name, u.color, u.is_bot, m.role FROM book_members m JOIN users u ON u.id = m.user_id WHERE m.book_id = ? ORDER BY u.name`, id);
-  const owner = one('SELECT id, name, color FROM users WHERE id = ?', b.owner_id);
+  const members = all(`SELECT u.id, u.name, u.title, u.specialty, u.color, u.is_bot, m.role, m.func FROM book_members m JOIN users u ON u.id = m.user_id WHERE m.book_id = ? ORDER BY u.name`, id);
+  const owner = { ...one('SELECT id, name, title, specialty, color FROM users WHERE id = ?', b.owner_id), func: b.owner_func || 'Editor' };
   return {
     id: b.id, title: b.title, subtitle: b.subtitle, owner, role, canManage: manages(role), settings: bookSettings(b),
     members, created_at: b.created_at, updated_at: b.updated_at,
@@ -126,6 +129,14 @@ export function deleteBook(user, id) {
   const r = bookRole(user, id); if (r !== 'owner' && !user.is_admin) deny();
   const b = one('SELECT title FROM books WHERE id = ?', id);
   run('DELETE FROM books WHERE id = ?', id); log(user.id, 'apagou livro', { detail: b?.title });
+}
+export function setMemberFunc(user, bookId, userId, func) {
+  requireManage(user, bookId);
+  const f = String(func || '').trim().slice(0, 60) || null;
+  const b = one('SELECT owner_id FROM books WHERE id = ?', bookId);
+  if (b.owner_id === userId) run('UPDATE books SET owner_func = ? WHERE id = ?', f, bookId);
+  else run('UPDATE book_members SET func = ? WHERE book_id = ? AND user_id = ?', f, bookId, userId);
+  emit(bookId, 'book', { id: bookId });
 }
 export function setMember(user, bookId, userId, role) {
   requireManage(user, bookId);
