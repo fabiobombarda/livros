@@ -9,6 +9,7 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
   const [items, setItems] = useState(null);
   const [stats, setStats] = useState(null);
   const [page, setPage] = useState(null);
+  const [splits, setSplits] = useState(null); const [split, setSplit] = useState('h1');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
 
@@ -17,7 +18,7 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
     try {
       setBusy('Enviando e convertendo o arquivo… (manuais grandes levam alguns segundos)');
       const res = await api.upload('/api/import/docx', new Blob([await f.arrayBuffer()], { type: 'application/octet-stream' }));
-      setItems(res.items.map((it) => ({ ...it, on: true }))); setStats(res.stats); setPage(res.page || null); if (res.title) setTitle(res.title);
+      setItems(res.items.map((it) => ({ ...it, on: true }))); setStats(res.stats); setSplits(res.splits || null); setSplit(res.split || 'h1'); setPage(res.page || null); if (res.title) setTitle(res.title);
       if (!res.title) setTitle(f.name.replace(/\.docx$/i, '').replace(/[_-]+/g, ' ').replace(/\s+v\d+$/i, '').trim());
     } catch (e) { console.error(e); setErr('Não consegui ler este arquivo. Ele é um .docx do Word?'); }
     finally { setBusy(''); }
@@ -45,6 +46,8 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
       toast(`${chosen.length} itens importados`); onDone?.(target); navigate(`/livro/${target.id}`);
     } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
+  const chooseSplit = (k) => { if (!splits?.[k] || k === split) return; setSplit(k); setItems(splits[k].map((it) => ({ ...it, on: true }))); };
+  const count = (list) => ({ pt: list.filter((i) => i.kind === 'part').length, ch: list.filter((i) => i.kind === 'chapter').length });
   const upd = (i, patch) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
   const nCh = items?.filter((i) => i.on && i.kind === 'chapter').length || 0; const nPt = items?.filter((i) => i.on && i.kind === 'part').length || 0;
 
@@ -62,6 +65,17 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
       {items && (
         <>
           <div className="banner info"><Icon name="check" /><span>Encontrei <b>{nPt} seções</b> e <b>{nCh} capítulos</b> · {stats.tables.toLocaleString('pt-BR')} tabelas · {stats.images} imagem(ns). Desmarque o que não quiser importar.</span></div>
+          {splits?.h2 && (
+            <div className="card" style={{ padding: '10px 12px' }}>
+              <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Como dividir o livro</div>
+              {[['h1', 'Cada "Título 1" do Word é um capítulo'], ['h2', 'Cada "Título 1" é uma seção e cada "Título 2" é um capítulo']].map(([k, lbl]) => { const c = count(splits[k]); return (
+                <label key={k} className="row" style={{ gap: 8, padding: '4px 0', cursor: 'pointer' }}>
+                  <input type="radio" name="split" checked={split === k} onChange={() => chooseSplit(k)} style={{ accentColor: 'var(--accent)' }} />
+                  <span className="grow">{lbl}</span><span className="muted small">{c.pt} seções · {c.ch} capítulos</span>
+                </label>); })}
+              <div className="muted small" style={{ marginTop: 4 }}>Se os capítulos ficaram grandes demais, escolha a segunda opção. Ao trocar, a lista abaixo é refeita.</div>
+            </div>
+          )}
           {!book && <label className="field">Título do novo livro<input className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></label>}
           {book && <div className="muted">Os itens serão acrescentados ao fim de <b>{book.title}</b>.</div>}
           <div className="card" style={{ maxHeight: '46vh', overflow: 'auto' }}>
@@ -76,7 +90,7 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
             ))}
           </div>
           {err && <div className="banner bad">{err}</div>}
-          <div className="row"><span className="muted small grow">{file?.name}</span><button className="btn" onClick={() => { setItems(null); setFile(null); }} disabled={!!busy}>Outro arquivo</button><button className="btn primary" onClick={go} disabled={!!busy}>{busy || 'Importar'}</button></div>
+          <div className="row"><span className="muted small grow">{file?.name}</span><button className="btn" onClick={() => { setItems(null); setFile(null); setSplits(null); }} disabled={!!busy}>Outro arquivo</button><button className="btn primary" onClick={go} disabled={!!busy}>{busy || 'Importar'}</button></div>
         </>
       )}
       {!items && err && <div className="banner bad">{err}</div>}

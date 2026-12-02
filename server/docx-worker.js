@@ -18,6 +18,7 @@ try {
       saved.push({ key, mime: MIME[ext], size: b.length }); return `/assets/${key}`;
     },
   });
-  const items = res.items.map(extractMeta).map((it) => ({ ...it, html: addColWidths(it.html) }));
-  parentPort.postMessage({ ok: true, items, stats: res.stats, title: res.title, page: res.page, assets: saved });
+  const post = (list) => list && list.map(extractMeta).map((it) => ({ ...it, html: addColWidths(it.html) }));
+  const splits = { h1: post(res.splits.h1), h2: post(res.splits.h2) };
+  parentPort.postMessage({ ok: true, items: splits[res.split], splits, split: res.split, stats: res.stats, title: res.title, page: res.page, assets: saved });
 } catch (e) { parentPort.postMessage({ ok: false, error: e.message }); }

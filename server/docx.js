@@ -222,26 +222,56 @@ export async function importDocx(buf, { imageHandler } = {}) {
     for (const p of ps) { const i = pInfo(p); if (i.level === 1 && !i.toc && textOf(p)) return textOf(p); }
     return null;
   };
-  const items = []; // {kind:'part'|'chapter', title, els:[]}
-  let cur = { kind: 'chapter', title: 'Abertura', els: [] }; items.push(cur);
-  let pendingSection = null; let buffer = []; // parágrafos vazios / "SEÇÃO X" antes de um título
+  const h2Of = (e) => { if (e.localName !== 'p') return null; const i = pInfo(e); return i.level === 2 && !i.toc && textOf(e) ? textOf(e) : null; };
+  // 1) corta o documento em pedaços a cada Título 1 e Título 2 (cada pedaço é convertido uma vez só)
+  const segs = []; let seg = { type: 'start', title: 'Abertura', els: [] }; segs.push(seg);
+  let pendingSection = null; let hasSectionMarks = false;
   for (const el of els) {
     const t = el.localName === 'p' ? textOf(el) : null;
-    if (el.localName === 'p' && /^SE[ÇC][ÃA]O\s+\S+$/i.test(t || '')) { pendingSection = t; continue; }
+    if (el.localName === 'p' && /^SE[ÇC][ÃA]O\s+\S+$/i.test(t || '')) { pendingSection = t; hasSectionMarks = true; continue; }
     const h1 = h1In(el);
     if (h1) {
-      if (pendingSection && el.localName === 'p') { cur = { kind: 'part', label: pendingSection, title: h1, els: [] }; items.push(cur); pendingSection = null; continue; }
-      pendingSection = null;
-      cur = { kind: 'chapter', title: h1, els: [el] }; items.push(cur); continue;
+      if (pendingSection && el.localName === 'p') { seg = { type: 'sec', label: pendingSection, title: h1, els: [] }; segs.push(seg); pendingSection = null; continue; }
+      pendingSection = null; seg = { type: 'h1', title: h1, els: [el] }; segs.push(seg); continue;
     }
-    cur.els.push(el);
+    const h2 = h2Of(el);
+    if (h2) { seg = { type: 'h2', title: h2, els: [el] }; segs.push(seg); continue; }
+    seg.els.push(el);
   }
-  const out = [];
-  for (const it of items) {
-    if (it.kind === 'chapter' && it.title === 'Abertura' && !it.els.some((e) => textOf(e) || e.localName === 'tbl')) continue;
-    const { html } = await blocksHtml(it.els);
-    out.push({ kind: it.kind, label: it.label || null, title: it.title, html });
+  for (const sg of segs) sg.html = (await blocksHtml(sg.els)).html;
+  const hasText = (sg) => sg.els.some((e) => textOf(e) || e.localName === 'tbl' || e.getElementsByTagNameNS(W, 'drawing').length);
+  const shift = (h) => h.replace(/<(\/?)h([3-6])(?=[\s>])/g, (m, sl, n) => `<${sl}h${n - 1}`);
+  // 2a) modo "Título 1": cada Título 1 é um capítulo (Título 2 fica dentro dele)
+  const byH1 = []; let c1 = null;
+  for (const sg of segs) {
+    if (sg.type === 'start') { c1 = { kind: 'chapter', title: 'Abertura', html: sg.html, keep: hasText(sg) }; byH1.push(c1); }
+    else if (sg.type === 'sec') { byH1.push({ kind: 'part', label: sg.label, title: sg.title, html: sg.html }); c1 = null; }
+    else if (sg.type === 'h1') { c1 = { kind: 'chapter', title: sg.title, html: sg.html }; byH1.push(c1); }
+    else { if (!c1) { c1 = { kind: 'chapter', title: sg.title, html: '' }; byH1.push(c1); } c1.html += sg.html; }
   }
+  // 2b) modo "Título 2": cada Título 1 vira seção e cada Título 2 vira capítulo
+  const byH2 = [];
+  for (const sg of segs) {
+    if (sg.type === 'start') byH2.push({ kind: 'chapter', title: 'Abertura', html: sg.html, keep: hasText(sg) });
+    else if (sg.type === 'sec' || sg.type === 'h1') {
+      byH2.push({ kind: 'part', label: sg.label || null, title: sg.title, html: '' });
+      const intro = sg.html.replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>/, '');
+      if (hasText({ els: sg.els.filter((e) => h1In(e) !== sg.title) })) {
+        const plain = intro.replace(/<[^>]+>/g, '').trim();
+        if (plain.length < 1200 && !/<(table|img)/.test(intro)) byH2[byH2.length - 1].html = intro; // texto curto: abre a seção
+        else byH2.push({ kind: 'chapter', title: 'Introdução', html: shift(intro) });
+      }
+    } else byH2.push({ kind: 'chapter', title: sg.title, html: shift(sg.html.replace(/^\s*<h2([^>]*)>/, '<h1$1>').replace(/^(\s*<h1[^>]*>[\s\S]*?<\/)h2>/, '$1h1>')) });
+  }
+  const clean = (list) => list.filter((it) => !(it.title === 'Abertura' && it.keep === false)).map(({ keep, ...it }) => it);
+  // 3) escolha automática: com marcas "SEÇÃO X" (como no manual) ou poucos Título 2, fica Título 1;
+  //    se quase todo Título 1 tem vários Título 2 dentro (partes com capítulos), sugere Título 2
+  const nH1 = segs.filter((x) => x.type === 'h1').length, nSec = segs.filter((x) => x.type === 'sec').length, nH2 = segs.filter((x) => x.type === 'h2').length;
+  let withH2 = 0; { let cnt = -1; for (const sg of segs) { if (sg.type === 'h1' || sg.type === 'sec') { if (cnt >= 2) withH2++; cnt = 0; } else if (sg.type === 'h2' && cnt >= 0) cnt++; } if (cnt >= 2) withH2++; }
+  const groups = nH1 + nSec;
+  const suggested = !hasSectionMarks && groups >= 1 && nH2 >= 2 * groups && withH2 >= Math.max(1, Math.ceil(groups * 0.6)) ? 'h2' : 'h1';
+  const splits = { h1: clean(byH1), h2: nH2 ? clean(byH2) : null };
+  const out = splits[suggested];
   // configuração de página e fonte do Word (para a prévia ficar igual ao documento original)
   let page = null;
   try {
@@ -253,5 +283,5 @@ export async function importDocx(buf, { imageHandler } = {}) {
       font: fonts ? (fonts.getAttributeNS(W, 'ascii') || fonts.getAttribute('w:ascii')) : null, size: fsz ? (+(fsz.getAttributeNS(W, 'val') || fsz.getAttribute('w:val')) / 2) : null };
   } catch {}
   let title = null; try { const core = await read('docProps/core.xml'); title = core?.getElementsByTagName('dc:title')[0]?.textContent?.trim() || null; } catch {}
-  return { items: out, stats, title, page };
+  return { items: out, splits, split: suggested, stats, title, page };
 }
