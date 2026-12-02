@@ -4,13 +4,24 @@ import '@fontsource/libre-baskerville/400.css'; import '@fontsource/libre-basker
 import '@fontsource/carlito/400.css'; import '@fontsource/carlito/400-italic.css'; import '@fontsource/carlito/700.css'; import '@fontsource/carlito/700-italic.css';
 
 export const FORMATS = {
-  '14x21': { name: '14 × 21 cm', hint: 'livro de bolso', w: 140, h: 210 },
-  '16x23': { name: '16 × 23 cm', hint: 'manual técnico', w: 160, h: 230 },
+  a4: { name: 'A4', hint: '21 × 29,7 cm', w: 210, h: 297 },
+  letter: { name: 'Carta', hint: '21,6 × 27,9 cm', w: 215.9, h: 279.4 },
   '17x24': { name: '17 × 24 cm', hint: 'livro acadêmico', w: 170, h: 240 },
+  '16x23': { name: '16 × 23 cm', hint: 'manual técnico', w: 160, h: 230 },
+  '14x21': { name: '14 × 21 cm', hint: 'livro de bolso', w: 140, h: 210 },
   a5: { name: 'A5', hint: '14,8 × 21 cm', w: 148, h: 210 },
-  a4: { name: 'A4', hint: 'apostila / protocolo', w: 210, h: 297 },
+  custom: { name: 'Personalizado', hint: 'largura × altura', w: 210, h: 297 },
 };
-export const MARGINS = { narrow: { name: 'Estreitas', mm: 14 }, normal: { name: 'Normais', mm: 20 }, wide: { name: 'Largas', mm: 26 } };
+export const MARGINS = { narrow: { name: 'Estreitas', mm: 14 }, normal: { name: 'Normais (2 cm)', mm: 20 }, wide: { name: 'Largas', mm: 26 }, custom: { name: 'Personalizadas', mm: 20 } };
+// Fonte do Word → fonte equivalente disponível na plataforma
+export function fontFromWord(name) {
+  const n = String(name || '').toLowerCase();
+  if (/calibri|carlito|arial|helvetica|liberation sans|segoe/.test(n)) return 'Carlito';
+  if (/garamond/.test(n)) return 'EB Garamond';
+  if (/baskerville/.test(n)) return 'Libre Baskerville';
+  if (/inter|roboto|open sans|lato/.test(n)) return 'Inter';
+  return 'Source Serif 4';
+}
 export const FONTS = {
   'Source Serif 4': { css: "'Source Serif 4 Variable', 'Source Serif 4', Georgia, serif", hint: 'serifada moderna' },
   'EB Garamond': { css: "'EB Garamond', Garamond, serif", hint: 'clássica de livro' },
@@ -20,9 +31,12 @@ export const FONTS = {
 };
 export const fontCss = (f) => (FONTS[f] || FONTS['Source Serif 4']).css;
 export const mm2px = (mm) => mm * 3.7795;
+// Tamanho da página e margens (mm), já considerando formato e margens personalizados.
 export function pageBox(s) {
-  const f = FORMATS[s.format] || FORMATS['16x23']; const m = (MARGINS[s.margins] || MARGINS.normal).mm;
-  return { w: f.w, h: f.h, m, textW: mm2px(f.w - 2 * m), textH: mm2px(f.h - 2 * m - 8) };
+  const f = s.format === 'custom' ? { w: +s.pageW || 210, h: +s.pageH || 297 } : (FORMATS[s.format] || FORMATS.a4);
+  const mm = s.margins === 'custom' ? { top: 20, right: 20, bottom: 20, left: 20, ...(s.marginsMm || {}) } : (() => { const v = (MARGINS[s.margins] || MARGINS.normal).mm; return { top: v, right: v, bottom: v, left: v }; })();
+  const m = { top: +mm.top || 0, right: +mm.right || 0, bottom: +mm.bottom || 0, left: +mm.left || 0 };
+  return { w: f.w, h: f.h, mm: m, m: Math.max(m.left, m.right), textW: mm2px(f.w - m.left - m.right), textH: mm2px(f.h - m.top - m.bottom - 6) };
 }
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const META_FIELDS = [

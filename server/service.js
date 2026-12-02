@@ -9,8 +9,9 @@ const deny = (m = 'Sem permissão para esta ação.') => { throw new HttpError(4
 const notFound = (m = 'Não encontrado.') => { throw new HttpError(404, m); };
 
 export const DEFAULT_SETTINGS = {
-  format: '16x23', font: 'Source Serif 4', fontSize: 11, lineHeight: 1.45, margins: 'normal',
-  toc: true, tocDepth: 2, chapterNewPage: true, oddStart: false,
+  format: 'a4', pageW: 210, pageH: 297, font: 'Source Serif 4', fontSize: 12, lineHeight: 1.3, margins: 'normal',
+  marginsMm: { top: 20, right: 20, bottom: 20, left: 20 },
+  toc: true, tocDepth: 1, chapterNewPage: true, oddStart: false,
   header: { show: true, left: '{livro}', right: '{capitulo}' },
   footer: { show: true, text: '', pageNumbers: true },
   meta: { show: true, band: true, fields: ['version', 'elaborated', 'next_review', 'authors', 'reviewers'] },

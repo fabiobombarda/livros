@@ -226,6 +226,16 @@ export async function importDocx(buf, { imageHandler } = {}) {
     const { html } = await blocksHtml(it.els);
     out.push({ kind: it.kind, label: it.label || null, title: it.title, html });
   }
+  // configuração de página e fonte do Word (para a prévia ficar igual ao documento original)
+  let page = null;
+  try {
+    const sects = Array.from(doc.getElementsByTagNameNS(W, 'sectPr')); const sp = sects[sects.length - 1];
+    const sz = kid(sp, 'pgSz'), mg = kid(sp, 'pgMar'); const tw = (v, d) => Math.round(((+v || d) / 1440) * 25.4 * 10) / 10;
+    const dflt = stylesDoc && stylesDoc.getElementsByTagNameNS(W, 'rPrDefault')[0];
+    const fonts = dflt && dflt.getElementsByTagNameNS(W, 'rFonts')[0]; const fsz = dflt && dflt.getElementsByTagNameNS(W, 'sz')[0];
+    page = { w: tw(wv(sz, 'w'), 11906), h: tw(wv(sz, 'h'), 16838), margins: { top: tw(wv(mg, 'top'), 1134), right: tw(wv(mg, 'right'), 1134), bottom: tw(wv(mg, 'bottom'), 1134), left: tw(wv(mg, 'left'), 1134) },
+      font: fonts ? (fonts.getAttributeNS(W, 'ascii') || fonts.getAttribute('w:ascii')) : null, size: fsz ? (+(fsz.getAttributeNS(W, 'val') || fsz.getAttribute('w:val')) / 2) : null };
+  } catch {}
   let title = null; try { const core = await read('docProps/core.xml'); title = core?.getElementsByTagName('dc:title')[0]?.textContent?.trim() || null; } catch {}
-  return { items: out, stats, title };
+  return { items: out, stats, title, page };
 }

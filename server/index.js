@@ -110,7 +110,7 @@ app.post('/api/import/docx', auth, express.raw({ type: () => true, limit: '200mb
   if (!r.ok) throw new S.HttpError(400, 'Não consegui ler este arquivo. Ele é um .docx do Word?');
   for (const a of r.assets) run('INSERT OR IGNORE INTO assets (book_id, key, mime, size, created_by) VALUES (NULL,?,?,?,?)', a.key, a.mime, a.size, req.user.id);
   log(req.user.id, 'converteu arquivo Word', { detail: `${r.items.length} itens` });
-  return { items: r.items, stats: r.stats, title: r.title };
+  return { items: r.items, stats: r.stats, title: r.title, page: r.page };
 }));
 app.get('/api/books/:id/search', auth, wrap((req) => S.search(req.user, +req.params.id, req.query.q)));
 app.get('/api/books/:id/terms', auth, wrap((req) => S.listTerms(req.user, +req.params.id)));

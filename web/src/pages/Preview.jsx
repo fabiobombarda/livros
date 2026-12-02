@@ -6,6 +6,8 @@ import { FORMATS, MARGINS, FONTS, META_FIELDS } from '../lib/book.js';
 import { buildBookHtml, iframeDoc } from '../lib/paged.js';
 import '../editor/editor.css';
 
+const WORD_DEFAULT = { format: 'a4', margins: 'custom', marginsMm: { top: 20, right: 20, bottom: 20, left: 20 }, font: 'Carlito', fontSize: 10.5, lineHeight: 1.2 };
+
 export default function Preview({ bookId }) {
   const [full, setFull] = useState(null); const [err, setErr] = useState(null);
   const [s, setS] = useState(null);
@@ -23,13 +25,14 @@ export default function Preview({ bookId }) {
     if (nCh > 25 && firstPart) setScope(String(firstPart.id));
     setFull(b); setS(b.settings); }).catch(setErr); }, [bookId]);
   const saveSettings = useMemo(() => debounce((ns) => api.patch(`/api/books/${bookId}`, { settings: ns }).catch((e) => toast(e.message, 'bad')), 700), [bookId]);
-  const upd = (patch) => { const ns = { ...s, ...patch }; setS(ns); saveSettings(ns); };
+  const [stale, setStale] = useState(false);
+  const upd = (patch) => { const ns = { ...s, ...patch }; setS(ns); saveSettings(ns); setStale(true); };
   const updIn = (k, patch) => upd({ [k]: { ...(s[k] || {}), ...patch } });
 
   const render = (opts = {}) => {
     if (!full) return;
     const useIndex = scope === 'all' && withIndex && s.index?.show !== false && (full.terms || []).length > 0;
-    passRef.current = { useIndex };
+    passRef.current = { useIndex }; setStale(false);
     setState({ phase: useIndex ? 'pass1' : 'pass2', pages: 0 });
     setDoc(iframeDoc(full, s, buildBookHtml(full, s, { scope, withIndex: useIndex }), { pass: useIndex ? 1 : 2 }));
   };
@@ -46,6 +49,8 @@ export default function Preview({ bookId }) {
     window.addEventListener('message', onMsg); return () => window.removeEventListener('message', onMsg);
   }, [full, s, scope]);
   useEffect(() => { if (full && s && !doc) render(); }, [full, s, scope]);
+  // trechos (seção/capítulo) se atualizam sozinhos ao mudar a configuração; o livro inteiro espera o clique
+  useEffect(() => { if (!stale || scope === 'all') return; const t = setTimeout(() => { setStale(false); render(); }, 900); return () => clearTimeout(t); }, [s, stale, scope]);
 
   if (err) return <div className="empty"><h2>Prévia indisponível</h2><p>{err.message}</p><Link to={`/livro/${bookId}`}>Voltar ao livro</Link></div>;
   if (!full || !s) return <Spinner label="Montando o livro…" />;
@@ -74,7 +79,8 @@ export default function Preview({ bookId }) {
                   {full.nodes.map((n) => <option key={n.id} value={n.id}>{n.kind === 'part' ? `▸ ${n.label ? n.label + ' · ' : ''}${n.title}` : `   ${n.title}`}</option>)}
                 </select>
                 {scope === 'all' && <label className="check"><input type="checkbox" checked={withIndex} onChange={(e) => setWithIndex(e.target.checked)} /> Incluir índice remissivo ({(full.terms || []).length} termos)</label>}
-                <button className="btn dark" onClick={() => render()} disabled={busy}><Icon name="restore" size={16} /> Atualizar prévia</button>
+                <button className={`btn ${stale && scope === 'all' ? 'primary' : 'dark'}`} onClick={() => render()} disabled={busy}><Icon name="restore" size={16} /> {stale && scope === 'all' ? 'Aplicar mudanças à prévia' : 'Atualizar prévia'}</button>
+                <button className="btn" onClick={() => upd({ ...(s.wordLayout || WORD_DEFAULT) })} title="A4, margens de 2 cm, Calibri (Carlito) 10,5, entrelinha simples — como o arquivo Word"><Icon name="file" size={16} /> Igual ao Word original</button>
                 {chapters > 25 && scope === 'all' && <div className="muted small">Livros grandes levam alguns minutos para paginar. Para conferir um trecho, escolha uma seção ou capítulo.</div>}
               </section>
               <section className="col">
@@ -82,13 +88,18 @@ export default function Preview({ bookId }) {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
                   {Object.entries(FORMATS).map(([k, f]) => <button key={k} className="btn" onClick={() => upd({ format: k })} style={{ height: 'auto', padding: '8px 10px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, ...(s.format === k ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)', boxShadow: 'inset 0 0 0 1px var(--accent)' } : {}) }}><b>{f.name}</b><span className="muted small">{f.hint}</span></button>)}
                 </div>
+                {s.format === 'custom' && <div className="row"><label className="field grow">Largura (mm)<input className="input" type="number" min="80" max="420" value={s.pageW || 210} onChange={(e) => upd({ pageW: +e.target.value })} /></label><label className="field grow">Altura (mm)<input className="input" type="number" min="80" max="600" value={s.pageH || 297} onChange={(e) => upd({ pageH: +e.target.value })} /></label></div>}
+                <div className="panel-title" style={{ marginTop: 6 }}>Margens</div>
                 <div className="seg">{Object.entries(MARGINS).map(([k, m]) => <button key={k} className={s.margins === k ? 'on' : ''} onClick={() => upd({ margins: k })}>{m.name}</button>)}</div>
+                {s.margins === 'custom' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  {[['top', 'Superior'], ['bottom', 'Inferior'], ['left', 'Esquerda'], ['right', 'Direita']].map(([k, l]) => <label key={k} className="field">{l} (mm)<input className="input" type="number" min="0" max="80" step="0.5" value={s.marginsMm?.[k] ?? 20} onChange={(e) => upd({ marginsMm: { ...(s.marginsMm || {}), [k]: +e.target.value } })} /></label>)}
+                </div>}
               </section>
               <section className="col">
                 <div className="panel-title">Fonte do texto</div>
                 {Object.entries(FONTS).map(([k, f]) => <button key={k} className="btn" onClick={() => upd({ font: k })} style={{ justifyContent: 'space-between', fontFamily: f.css, fontSize: 16, ...(s.font === k ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' } : {}) }}>{k}<span className="muted small" style={{ fontFamily: 'var(--sans)' }}>{f.hint}</span></button>)}
-                <div className="row"><label className="field grow">Tamanho<select className="select" value={s.fontSize} onChange={(e) => upd({ fontSize: +e.target.value })}>{[9, 9.5, 10, 10.5, 11, 11.5, 12, 13].map((v) => <option key={v} value={v}>{String(v).replace('.', ',')} pt</option>)}</select></label>
-                  <label className="field grow">Entrelinha<select className="select" value={s.lineHeight} onChange={(e) => upd({ lineHeight: +e.target.value })}>{[1.2, 1.3, 1.35, 1.45, 1.55, 1.7].map((v) => <option key={v} value={v}>{String(v).replace('.', ',')}</option>)}</select></label></div>
+                <div className="row"><label className="field grow">Tamanho<select className="select" value={s.fontSize} onChange={(e) => upd({ fontSize: +e.target.value })}>{[9, 10, 10.5, 11, 11.5, 12, 13, 14, 16].map((v) => <option key={v} value={v}>{String(v).replace('.', ',')} pt</option>)}</select></label>
+                  <label className="field grow">Entrelinha<select className="select" value={s.lineHeight} onChange={(e) => upd({ lineHeight: +e.target.value })}>{[1, 1.15, 1.2, 1.3, 1.45, 1.6, 2].map((v) => <option key={v} value={v}>{v === 1 ? 'simples (1,0)' : v === 1.15 ? '1,15 (Word)' : v === 2 ? 'dupla (2,0)' : String(v).replace('.', ',')}</option>)}</select></label></div>
               </section>
               <section className="col">
                 <div className="panel-title">Estrutura</div>

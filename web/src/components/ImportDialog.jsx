@@ -2,11 +2,13 @@
 import { useState } from 'react';
 import { api, navigate, toast } from '../lib/api.jsx';
 import { Modal, Icon } from './ui.jsx';
+import { fontFromWord } from '../lib/book.js';
 
 export default function ImportDialog({ book = null, onClose, onDone }) {
   const [file, setFile] = useState(null);
   const [items, setItems] = useState(null);
   const [stats, setStats] = useState(null);
+  const [page, setPage] = useState(null);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
 
@@ -15,7 +17,7 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
     try {
       setBusy('Enviando e convertendo o arquivo… (manuais grandes levam alguns segundos)');
       const res = await api.upload('/api/import/docx', new Blob([await f.arrayBuffer()], { type: 'application/octet-stream' }));
-      setItems(res.items.map((it) => ({ ...it, on: true }))); setStats(res.stats); if (res.title) setTitle(res.title);
+      setItems(res.items.map((it) => ({ ...it, on: true }))); setStats(res.stats); setPage(res.page || null); if (res.title) setTitle(res.title);
       if (!res.title) setTitle(f.name.replace(/\.docx$/i, '').replace(/[_-]+/g, ' ').replace(/\s+v\d+$/i, '').trim());
     } catch (e) { console.error(e); setErr('Não consegui ler este arquivo. Ele é um .docx do Word?'); }
     finally { setBusy(''); }
@@ -24,7 +26,14 @@ export default function ImportDialog({ book = null, onClose, onDone }) {
     setErr('');
     try {
       let target = book;
-      if (!target) { setBusy('Criando o livro…'); target = await api.post('/api/books', { title: title || 'Livro importado' }); }
+      if (!target) {
+        setBusy('Criando o livro…'); target = await api.post('/api/books', { title: title || 'Livro importado' });
+        if (page) { // mesma página e fonte do Word; tamanho de letra começa em 12 (ajustável)
+          const isA4 = Math.abs(page.w - 210) < 2 && Math.abs(page.h - 297) < 2;
+          const word = { format: isA4 ? 'a4' : 'custom', pageW: page.w, pageH: page.h, margins: 'custom', marginsMm: page.margins, font: fontFromWord(page.font), fontSize: page.size || 11, lineHeight: 1.2 };
+          await api.patch(`/api/books/${target.id}`, { settings: { ...word, fontSize: 12, wordLayout: word } }).catch(() => {});
+        }
+      }
       setBusy('Gravando capítulos…');
       const chosen = items.filter((it) => it.on).map(({ on, ...it }) => it);
       // envia em lotes para não estourar o limite

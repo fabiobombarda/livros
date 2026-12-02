@@ -1,5 +1,5 @@
 // Monta o documento paginado do livro (renderizado num iframe com Paged.js).
-import { FORMATS, MARGINS, fontCss, chapterHeaderHtml } from './book.js';
+import { pageBox, fontCss, chapterHeaderHtml } from './book.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cssStr = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -9,12 +9,12 @@ function headerContent(v, title) {
 }
 
 export function bookCss(book, s) {
-  const f = FORMATS[s.format] || FORMATS['16x23']; const m = (MARGINS[s.margins] || MARGINS.normal).mm;
+  const pb = pageBox(s); const f = { w: pb.w, h: pb.h }; const M = pb.mm; const m = Math.min(M.top, M.bottom);
   const H = s.header || {}; const F = s.footer || {};
   const hdr = (side) => (H.show === false ? 'none' : headerContent(side === 'left' ? H.left : H.right, book.title));
   const pn = F.pageNumbers === false ? 'none' : 'counter(page)';
   return `
-@page { size: ${f.w}mm ${f.h}mm; margin: ${m}mm ${m}mm ${m + 4}mm ${m}mm;
+@page { size: ${f.w}mm ${f.h}mm; margin: ${M.top}mm ${M.right}mm ${M.bottom}mm ${M.left}mm;
   @bottom-center { content: ${F.text ? cssStr(F.text) : 'none'}; font: 7pt 'Inter', sans-serif; color: #8A8576; }
   @top-left { font: 7.5pt 'Inter', sans-serif; color: #6F6F6F; letter-spacing: .03em; } @top-right { font: 7.5pt 'Inter', sans-serif; color: #6F6F6F; letter-spacing: .03em; }
   @bottom-left { font: 8.5pt ${fontCss(s.font)}; color: #3E4856; } @bottom-right { font: 8.5pt ${fontCss(s.font)}; color: #3E4856; } }
@@ -39,7 +39,7 @@ body { margin: 0; font-family: ${fontCss(s.font)}; font-size: ${s.fontSize || 11
 .toc a .d { flex: 1 1 auto; border-bottom: .6pt dotted #9A9488; transform: translateY(-1mm); min-width: 4mm; }
 .toc .t-part { margin-top: 4mm; font: 600 8pt 'Inter', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #C2410C; }
 .toc .t-ch a { font-weight: 600; } .toc .t-h2 a { padding-left: 5mm; font-size: .92em; color: #3E4856; } .toc .t-h3 a { padding-left: 10mm; font-size: .88em; color: #5B6573; }
-.part-page { page: part; break-before: ${s.oddStart ? 'right' : 'page'}; display: flex; flex-direction: column; justify-content: center; min-height: ${f.h - 2 * m - 10}mm; text-align: center; }
+.part-page { page: part; break-before: ${s.oddStart ? 'right' : 'page'}; display: flex; flex-direction: column; justify-content: center; min-height: ${f.h - M.top - M.bottom - 10}mm; text-align: center; }
 .part-page .lbl { font: 600 9pt 'Inter', sans-serif; letter-spacing: .14em; color: #C2410C; text-transform: uppercase; }
 .part-page h1 { font-size: 24pt; margin: 4mm 0; color: #1B2230; } .part-page .intro { font-size: .95em; color: #3E4856; max-width: 80%; margin: 0 auto; }
 .chapter { ${s.chapterNewPage !== false ? `break-before: ${s.oddStart ? 'right' : 'page'}; page: chapterfirst;` : 'margin-top: 10mm;'} }
@@ -52,7 +52,7 @@ p { margin: 0 0 .55em; orphans: 2; widows: 2; } h2 { font-size: 1.12em; color: #
 ul, ol { margin: 0 0 .6em; padding-left: 1.4em; } li > p { margin: 0 0 .15em; }
 table { border-collapse: collapse; width: 100%; margin: .4em 0 .9em; font-size: .9em; table-layout: fixed; }
 td, th { padding: .9mm 1.6mm; vertical-align: top; border: .5pt solid #D4D9DE; text-align: left; font-weight: inherit; } td p, th p { margin: 0 0 .1em; }
-img { max-width: 100%; height: auto; max-height: ${Math.round((f.h - 2 * m - 16) * 0.95)}mm; object-fit: contain; } a { color: #1F5FA8; } blockquote { margin: .6em 0; padding: .2em .9em; border-left: 2pt solid #E7C3AE; color: #3E4856; }
+img { max-width: 100%; height: auto; max-height: ${Math.round((f.h - M.top - M.bottom - 16) * 0.95)}mm; object-fit: contain; } a { color: #1F5FA8; } blockquote { margin: .6em 0; padding: .2em .9em; border-left: 2pt solid #E7C3AE; color: #3E4856; }
 .page-break { break-after: page; height: 0; } mark { padding: 0 .3mm; }
 .index { break-before: page; page: front; } .index .cols { columns: 2; column-gap: 7mm; font-size: .86em; }
 .index .ix-l { font: 700 10pt 'Inter', sans-serif; color: #C2410C; margin: 3mm 0 1mm; break-after: avoid; } .index .ix-e { margin: 0 0 .5mm; padding-left: 3mm; text-indent: -3mm; } .index .ix-e b { font-weight: 600; } .index .ix-p { color: #3E4856; font-variant-numeric: tabular-nums; }

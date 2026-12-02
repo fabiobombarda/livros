@@ -173,7 +173,7 @@ const ChapterPane = forwardRef(function ChapterPane({ book, nodeId, me, presence
         </div>
         {remote && <div className="banner warn" style={{ margin: '10px 16px 0' }}><Icon name="info" /> {remote.by} salvou este capítulo enquanto você editava. <span className="spacer" /><button className="btn sm" onClick={() => loadNode(true)}>Ver a versão dele (descarta a minha)</button><button className="btn sm" onClick={() => { setRemote(null); save({ explicit: false }); }}>Manter a minha</button></div>}
         <div className="ed-canvas">
-          <div className={`ed-page ${pageMode ? 'pagemode' : ''}`} style={{ ...bookVars, ...(pageMode ? { width: box.textW + mm2(box.m) * 2, maxWidth: 'none', padding: `${mm2(box.m)}px` } : {}) }}>
+          <div className={`ed-page ${pageMode ? 'pagemode' : ''}`} style={{ ...bookVars, ...(pageMode ? { width: box.textW + mm2(box.mm.left) + mm2(box.mm.right), maxWidth: 'none', padding: `${mm2(box.mm.top)}px ${mm2(box.mm.right)}px ${mm2(box.mm.bottom)}px ${mm2(box.mm.left)}px` } : {}) }}>
             <div className="ed-head" style={{ fontFamily: 'var(--book-font)', fontSize: 'var(--book-size)' }}>
               {band ? (
                 <div className="band"><div className="code" style={{ background: colors.code }}>{m.code}</div>
