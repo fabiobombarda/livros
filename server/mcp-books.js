@@ -35,6 +35,20 @@ export function mountBooksMcp(app) {
       { chapter_id: z.number().int(), procurar: z.string().min(1), substituir: z.string(), rev: z.number().int(), todas: z.boolean().optional(), resumo: z.string().describe('O que mudou, em poucas palavras (aparece no histórico).') },
       ({ chapter_id, procurar, substituir, rev, todas = false, resumo }) => {
         const n = S.getNode(user, chapter_id);
+        // modo lote (para clientes que não enxergam substituir_varios_trechos): procurar="@@lote" e substituir = JSON [{procurar, substituir, todas?}]
+        if (procurar === '@@lote') {
+          let trocas; try { trocas = JSON.parse(substituir); } catch { throw new Error('Lote inválido: substituir deve ser um JSON [{procurar, substituir}].'); }
+          if (!Array.isArray(trocas) || !trocas.length) throw new Error('Lote vazio.');
+          let html = n.content; const falhas = [];
+          trocas.forEach((t, i) => {
+            const c = t && t.procurar ? html.split(t.procurar).length - 1 : 0;
+            if (!c || (c > 1 && !t.todas)) { falhas.push({ troca: i, encontrado: c, inicio: String(t?.procurar || '').slice(0, 80) }); return; }
+            html = t.todas ? html.split(t.procurar).join(t.substituir ?? '') : html.replace(t.procurar, () => t.substituir ?? '');
+          });
+          if (falhas.length) throw new Error('Nada foi gravado. Trocas que falharam: ' + JSON.stringify(falhas));
+          const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `${P}${resumo}`, merge: true }, VIA);
+          return { ok: true, trocas: trocas.length, novo_rev: r.rev };
+        }
         const count = n.content.split(procurar).length - 1;
         if (!count) throw new Error('Trecho não encontrado no HTML atual. Releia o capítulo.');
         if (count > 1 && !todas) throw new Error(`O trecho aparece ${count} vezes. Use um trecho maior ou todas=true.`);
