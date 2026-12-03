@@ -185,11 +185,11 @@ function Changes({ user }) {
 
 function ClaudeAccess({ users, books, details, onChanged, setRole }) {
   const [tokens, setTokens] = useState(null); const [shown, setShown] = useState(null);
-  const bot = users.find((u) => u.is_bot);
+  const bot = users.find((u) => u.is_bot); const { me } = useMe();
   const load = () => api.get('/api/tokens').then(setTokens).catch(() => setTokens([]));
   useEffect(() => { load(); }, []);
   const createBot = async () => { try { await api.post('/api/users', { name: 'Claude (IA)', email: 'claude@ia.local', is_bot: true }); await onChanged(); } catch (e) { toast(e.message, 'bad'); } };
-  const mk = async (scope) => { try { const r = await api.post('/api/tokens', { user_id: bot.id, scope }); setShown({ scope, token: r.token }); load(); } catch (e) { toast(e.message, 'bad'); } };
+  const mk = async (scope, userId = bot.id) => { try { const r = await api.post('/api/tokens', { user_id: userId, scope }); setShown({ scope, token: r.token }); load(); } catch (e) { toast(e.message, 'bad'); } };
   const url = (scope) => `${location.origin}${scope === 'maintenance' ? '/mcp-admin' : '/mcp'}`;
   return (
     <div className="col" style={{ gap: 16, maxWidth: 900 }}>
@@ -216,9 +216,11 @@ function ClaudeAccess({ users, books, details, onChanged, setRole }) {
           <div className="row wrap" style={{ gap: 10 }}>
             <button className="btn" onClick={() => mk('books')}><Icon name="book" /> Gerar chave — Livros</button>
             <button className="btn" onClick={() => mk('maintenance')}><Icon name="settings" /> Gerar chave — Manutenção</button>
+            <button className="btn" onClick={() => mk('books', me.id)} title="O Claude trabalha com a sua conta: as alterações aparecem com o seu nome e ele vê os mesmos livros que você"><Icon name="book" /> Gerar chave — Livros, em meu nome</button>
           </div>
-          {tokens?.length > 0 && <table className="tbl" style={{ marginTop: 16 }}><thead><tr><th>Conector</th><th>Endereço</th><th>Criada</th><th>Último uso</th><th /></tr></thead><tbody>
-            {tokens.map((t) => <tr key={t.id} style={t.revoked ? { opacity: 0.45 } : null}><td>{t.scope === 'maintenance' ? 'Manutenção' : 'Livros'}</td><td><code className="small">{url(t.scope)}</code></td><td className="muted">{when(t.created_at)}</td><td className="muted">{t.last_used ? when(t.last_used) : 'nunca'}</td><td>{t.revoked ? 'revogada' : <button className="btn sm danger" onClick={async () => { if (!window.confirm('Revogar esta chave? O conector deixa de funcionar na hora.')) return; await api.del(`/api/tokens/${t.id}`); load(); }}>Revogar</button>}</td></tr>)}
+          <p className="muted small" style={{ margin: '10px 0 0' }}>Com a chave <b>“em meu nome”</b>, o que o Claude alterar aparece no histórico e no registro como feito por você, e ele alcança todos os seus livros. Use-a no lugar da chave do participante “Claude (IA)” no conector Livros.</p>
+          {tokens?.length > 0 && <table className="tbl" style={{ marginTop: 16 }}><thead><tr><th>Conector</th><th>Em nome de</th><th>Endereço</th><th>Criada</th><th>Último uso</th><th /></tr></thead><tbody>
+            {tokens.map((t) => <tr key={t.id} style={t.revoked ? { opacity: 0.45 } : null}><td>{t.scope === 'maintenance' ? 'Manutenção' : 'Livros'}</td><td>{t.user_name}</td><td><code className="small">{url(t.scope)}</code></td><td className="muted">{when(t.created_at)}</td><td className="muted">{t.last_used ? when(t.last_used) : 'nunca'}</td><td>{t.revoked ? 'revogada' : <button className="btn sm danger" onClick={async () => { if (!window.confirm('Revogar esta chave? O conector deixa de funcionar na hora.')) return; await api.del(`/api/tokens/${t.id}`); load(); }}>Revogar</button>}</td></tr>)}
           </tbody></table>}
         </div>
       )}
