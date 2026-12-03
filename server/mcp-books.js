@@ -4,7 +4,6 @@ import { mountMcp, tool } from './mcp-common.js';
 import * as S from './service.js';
 import { stripTags } from './html.js';
 
-const VIA = 'claude';
 const INSTRUCTIONS = `Plataforma "Livros — Improbabilis Labs". Livros escritos a várias mãos, divididos em seções e capítulos (HTML).
 Regras: só altere conteúdo quando o usuário pedir. Toda alteração vira uma versão restaurável em nome deste participante.
 Para editar, leia o capítulo antes (ler_capitulo) e envie o "rev" recebido; se outra pessoa salvou no meio tempo, a gravação é recusada e você deve reler.
@@ -14,6 +13,8 @@ export function mountBooksMcp(app) {
   mountMcp(app, '/mcp', 'books', { name: 'livros-improbabilis', instructions: INSTRUCTIONS }, (srv, user) => {
     const reg = (name, description, inputSchema, fn, annotations = {}) => srv.registerTool(name, { description, inputSchema, annotations }, tool(fn));
     const ro = { readOnlyHint: true };
+    // chave em nome de uma pessoa (não do participante do Claude): registra como se fosse ela, sem marca de conector
+    const VIA = user.is_bot ? 'claude' : 'web'; const P = user.is_bot ? 'Claude: ' : '';
 
     reg('listar_livros', 'Lista os livros a que este participante tem acesso, com o papel em cada um.', {}, () => S.listBooks(user).map((b) => ({ id: b.id, titulo: b.title, papel: b.role, capitulos: b.chapters, palavras: b.words, ultima_edicao: b.last_edit })), ro);
 
@@ -37,14 +38,24 @@ export function mountBooksMcp(app) {
         const count = n.content.split(procurar).length - 1;
         if (!count) throw new Error('Trecho não encontrado no HTML atual. Releia o capítulo.');
         if (count > 1 && !todas) throw new Error(`O trecho aparece ${count} vezes. Use um trecho maior ou todas=true.`);
-        const html = todas ? n.content.split(procurar).join(substituir) : n.content.replace(procurar, substituir);
-        const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `Claude: ${resumo}` }, VIA);
+        const html = todas ? n.content.split(procurar).join(substituir) : n.content.replace(procurar, () => substituir);
+        const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `${P}${resumo}` }, VIA);
         return { ok: true, substituicoes: todas ? count : 1, novo_rev: r.rev };
+      });
+
+    reg('substituir_varios_trechos', 'Várias trocas pontuais no mesmo capítulo, aplicadas em ordem e gravadas como uma única versão. Cada "procurar" deve aparecer exatamente uma vez no HTML (no momento em que for aplicado). Se alguma falhar, nada é gravado.',
+      { chapter_id: z.number().int(), rev: z.number().int(), resumo: z.string(), trocas: z.array(z.object({ procurar: z.string().min(1), substituir: z.string() })).min(1).max(400) },
+      ({ chapter_id, rev, resumo, trocas }) => {
+        const n = S.getNode(user, chapter_id); let html = n.content; const falhas = [];
+        trocas.forEach((t, i) => { const c = html.split(t.procurar).length - 1; if (c !== 1) falhas.push({ troca: i, encontrado: c, inicio: t.procurar.slice(0, 80) }); else html = html.replace(t.procurar, () => t.substituir); });
+        if (falhas.length) throw new Error('Nada foi gravado. Trocas que falharam: ' + JSON.stringify(falhas));
+        const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `${P}${resumo}` }, VIA);
+        return { ok: true, trocas: trocas.length, novo_rev: r.rev };
       });
 
     reg('salvar_capitulo', 'Substitui todo o conteúdo HTML (e opcionalmente o título) do capítulo. Use para reescritas completas.',
       { chapter_id: z.number().int(), html: z.string(), rev: z.number().int(), titulo: z.string().optional(), resumo: z.string() },
-      ({ chapter_id, html, rev, titulo, resumo }) => { const r = S.saveNode(user, chapter_id, { content: html, title: titulo, rev, explicit: true, label: `Claude: ${resumo}` }, VIA); return { ok: true, novo_rev: r.rev }; });
+      ({ chapter_id, html, rev, titulo, resumo }) => { const r = S.saveNode(user, chapter_id, { content: html, title: titulo, rev, explicit: true, label: `${P}${resumo}` }, VIA); return { ok: true, novo_rev: r.rev }; });
 
     reg('criar_capitulo', 'Cria um capítulo (ou seção, tipo="part") no livro.',
       { book_id: z.number().int(), titulo: z.string(), html: z.string().optional(), tipo: z.enum(['chapter', 'part']).optional(), secao_id: z.number().int().optional(), apos_id: z.number().int().optional() },
@@ -52,7 +63,7 @@ export function mountBooksMcp(app) {
 
     reg('dados_do_capitulo', 'Altera os dados de um capítulo: code (ex. UTI-POP-001), version, elaborated, next_review, authors, reviewers, hide_meta, hide_band.',
       { chapter_id: z.number().int(), dados: z.record(z.string(), z.any()), rev: z.number().int().optional() },
-      ({ chapter_id, dados, rev }) => { const r = S.saveNode(user, chapter_id, { meta: dados, rev, explicit: true, label: 'Claude: dados do capítulo' }, VIA); return { ok: true, dados: r.meta, novo_rev: r.rev }; });
+      ({ chapter_id, dados, rev }) => { const r = S.saveNode(user, chapter_id, { meta: dados, rev, explicit: true, label: `${P}dados do capítulo` }, VIA); return { ok: true, dados: r.meta, novo_rev: r.rev }; });
 
     reg('dados_em_lote', 'Altera dados em vários capítulos de uma vez (todos, se chapter_ids vazio). Só organizador. Ex.: set={"version":"3.1"}.',
       { book_id: z.number().int(), set: z.record(z.string(), z.any()).optional(), unset: z.array(z.string()).optional(), chapter_ids: z.array(z.number().int()).optional() },
