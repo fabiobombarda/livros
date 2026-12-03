@@ -53,9 +53,13 @@ export function mountBooksMcp(app) {
         return { ok: true, trocas: trocas.length, novo_rev: r.rev };
       });
 
-    reg('salvar_capitulo', 'Substitui todo o conteúdo HTML (e opcionalmente o título) do capítulo. Use para reescritas completas.',
+    reg('salvar_capitulo', 'Substitui todo o conteúdo HTML (e opcionalmente o título) do capítulo. Use para reescritas completas. Para só renomear, envie html vazio ("") com o titulo novo: o conteúdo fica como está.',
       { chapter_id: z.number().int(), html: z.string(), rev: z.number().int(), titulo: z.string().optional(), resumo: z.string() },
-      ({ chapter_id, html, rev, titulo, resumo }) => { const r = S.saveNode(user, chapter_id, { content: html, title: titulo, rev, explicit: true, label: `${P}${resumo}` }, VIA); return { ok: true, novo_rev: r.rev }; });
+      ({ chapter_id, html, rev, titulo, resumo }) => {
+        // html vazio nunca apaga o capítulo: com título, é só renomear; sem título, é erro
+        if (!html.trim() && !titulo?.trim()) throw new Error('HTML vazio. Para só renomear, envie também o titulo.');
+        const r = S.saveNode(user, chapter_id, { content: html.trim() ? html : undefined, title: titulo, rev, explicit: true, label: `${P}${resumo}`, merge: true }, VIA); return { ok: true, novo_rev: r.rev, titulo: r.title };
+      });
 
     reg('criar_capitulo', 'Cria um capítulo (ou seção, tipo="part") no livro.',
       { book_id: z.number().int(), titulo: z.string(), html: z.string().optional(), tipo: z.enum(['chapter', 'part']).optional(), secao_id: z.number().int().optional(), apos_id: z.number().int().optional() },
