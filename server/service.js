@@ -187,7 +187,7 @@ export function getNode(user, id) {
 }
 // Salvar: verifica conflito (rev), grava, e registra a versão.
 // Salvamentos automáticos da mesma pessoa em até 10 min se juntam numa só versão; "Salvar versão" sempre cria uma nova.
-export function saveNode(user, id, { content, title, meta, rev, explicit = false, label = null, kind = null }, via = 'web') {
+export function saveNode(user, id, { content, title, meta, rev, explicit = false, label = null, kind = null, merge = false }, via = 'web') {
   const n = nodeOr404(id);
   const role = bookRole(user, n.book_id);
   if (!canEditNode(user, n, role)) deny('Você não tem permissão para editar este capítulo.');
@@ -200,16 +200,18 @@ export function saveNode(user, id, { content, title, meta, rev, explicit = false
   const changed = html !== n.content || newTitle !== n.title || newMeta !== n.meta;
   if (!changed && !explicit) return getNode(user, id);
   const wc = wordCount(html);
-  const newRev = n.rev + 1;
+  const newRev = n.rev + 1; let merged = false;
   tx(() => {
     run(`UPDATE nodes SET content = ?, title = ?, meta = ?, headings = ?, word_count = ?, rev = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?`,
       html, newTitle, newMeta, JSON.stringify(headingsOf(html)), wc, newRev, user.id, id);
     const last = one('SELECT * FROM versions WHERE node_id = ? ORDER BY id DESC LIMIT 1', id);
     const recent = last && last.author_id === user.id && last.kind === 'auto' && !explicit && !kind && one(`SELECT (julianday('now') - julianday(?)) * 1440 AS m`, last.created_at).m < 10;
-    if (recent) run(`UPDATE versions SET rev = ?, title = ?, content = ?, meta = ?, word_count = ?, updated_at = datetime('now') WHERE id = ?`, newRev, newTitle, html, newMeta, wc, last.id);
+    // várias trocas seguidas com a mesma descrição (ex.: revisão feita em partes) viram uma só versão
+    merged = !!(merge && label && last && last.author_id === user.id && last.kind === 'save' && last.label === label && one(`SELECT (julianday('now') - julianday(COALESCE(?, ?))) * 1440 AS m`, last.updated_at, last.created_at).m < 30);
+    if (recent || merged) run(`UPDATE versions SET rev = ?, title = ?, content = ?, meta = ?, word_count = ?, updated_at = datetime('now') WHERE id = ?`, newRev, newTitle, html, newMeta, wc, last.id);
     else run(`INSERT INTO versions (node_id, rev, title, content, meta, author_id, kind, label, word_count) VALUES (?,?,?,?,?,?,?,?,?)`, id, newRev, newTitle, html, newMeta, user.id, kind || (explicit ? 'save' : 'auto'), label, wc);
   });
-  log(user.id, explicit ? 'salvou versão' : 'salvou', { bookId: n.book_id, nodeId: id, detail: `${newTitle}${label ? ' — ' + label : ''}`, via });
+  if (!merged) log(user.id, explicit ? 'salvou versão' : 'salvou', { bookId: n.book_id, nodeId: id, detail: `${newTitle}${label ? ' — ' + label : ''}`, via });
   touchBook(n.book_id);
   emit(n.book_id, 'node', { id, rev: newRev, by: user.name, byId: user.id, title: newTitle });
   return getNode(user, id);

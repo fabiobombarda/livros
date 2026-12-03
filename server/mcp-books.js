@@ -39,7 +39,7 @@ export function mountBooksMcp(app) {
         if (!count) throw new Error('Trecho não encontrado no HTML atual. Releia o capítulo.');
         if (count > 1 && !todas) throw new Error(`O trecho aparece ${count} vezes. Use um trecho maior ou todas=true.`);
         const html = todas ? n.content.split(procurar).join(substituir) : n.content.replace(procurar, () => substituir);
-        const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `${P}${resumo}` }, VIA);
+        const r = S.saveNode(user, chapter_id, { content: html, rev, explicit: true, label: `${P}${resumo}`, merge: true }, VIA);
         return { ok: true, substituicoes: todas ? count : 1, novo_rev: r.rev };
       });
 
